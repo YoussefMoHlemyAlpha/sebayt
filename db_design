@@ -1,0 +1,431 @@
+8.2 LMS Configuration & Core
+{
+"Logo": "String"
+,
+"LMS_Domain": "String"
+,
+"LMS_Name": "String"
+,
+"LMS_ID": "ObjectId"
+,
+"Currency": "String"
+,
+"Meta_Data": "Object"
+,
+"regestiration_settings": [{
+"field_name": "String"
+"field_type": "String"
+,
+,
+"multi_fields": ["String"],
+"Required": "Bool"
+,
+"Active": "Bool"
+,
+"Description": "String"
+,
+"unique_key": "String"
+,
+"validation": {}
+}]
+}
+Listing 1: LMS Schema
+8.2.1 Field Validation Schemas
+The following JSON schemas define the available validation rules for each registration
+field type. These are used within the regestiration_settings.validation object.
+{
+"GreaterThan": "Number"
+,
+"GreaterThanOrEqual": "Number"
+,
+"LessThan": "Number"
+,
+"LessThanOrEqual": "Number"
+,
+"EqualTo": "Number"
+,
+"notEqualTo": "Number"
+,
+"Between": { "min": "Number"
+,
+"notBetween": { "min": "Number"
+"isNumber": "Boolean"
+,
+"wholeNumber": "Boolean"
+,
+"max": "Number" },
+"max": "Number" },
+}
+Listing 2: Number Field Validation Schema
+43
+Alexandria University SEBAYT LMS Builder
+{
+"Contains": "String"
+,
+"DoesntContain": "String"
+,
+"Email": "Boolean"
+,
+"IsUrl": "Boolean"
+,
+"MaxCharacterCount": "Number"
+"MinCharacterCount": "Number"
+"RegularExpression": {
+"Contains": "String"
+,
+"DoesntContain": "String"
+"Matches": "String"
+,
+"DoesntMatch": "String"
+,
+,
+,
+}
+}
+Listing 3: Text Field Validation Schema
+{
+}
+"selectAtLeast": "Number"
+"selectAtMost": "Number"
+,
+"selectExactly": "Number"
+,
+Listing 4: CheckBox Field Validation Schema
+{
+}
+"AllowedFileTypes": ["pdf"
+,
+"image"
+,
+"video"
+,
+Listing 5: FileUpload Field Validation Schema
+{
+"Role_ID": "ObjectId"
+"LMS_ID": "ObjectId"
+,
+"Role_Name": "String"
+,
+,
+"Permissions": ["String"]
+}
+Listing 6: LMS Roles Schema
+{
+"Name": "String"
+,
+"Phone": "String"
+"Email": "String"
+,
+,
+"Password": "String"
+,
+"Membership": [{
+"LMS_ID": "ObjectId"
+,
+"Account_type": "String"
+"Role_ID": "ObjectId"
+,
+"document"]
+}
+}]
+Listing 7: LMS Admins Schema
+44
+Alexandria University SEBAYT LMS Builder
+{
+"Name": "String"
+,
+"Logo": "String"
+,
+"Required_Fields": [{
+"field_name": "String"
+"field_type": "String"
+"Options": [],
+"validation": "Object"
+,
+,
+}]
+}
+Listing 8: PaymentGateway Schema
+{
+"LMS_ID": "ObjectId"
+,
+"GatewayType": "String"
+"isActive": "Boolean"
+,
+}
+Listing 9: Client-Payment-Gateways Schema
+8.3 Student Data
+{
+"LMS_ID": "ObjectId"
+"student_id": "String"
+"additional_fields": [{
+"unique_key": "String"
+"Value": "Mixed"
+,
+,
+,
+"field_type": "String"
+,
+}],
+"phone_number": "String"
+"email": "String"
+,
+"password": "String"
+,
+}
+Listing 10: Student Schema
+{
+"LMS_ID": "ObjectId"
+,
+"Student_ID": "ObjectId"
+,
+"monetizationPlanID": "ObjectId"
+"amountSpent": "Number"
+"Currency": "String"
+,
+"GatewayType": "String"
+,
+,
+"GatewayTransactionID": "String"
+"DateandTime": "Date"
+,
+,
+}
+Listing 11: Student Transactions Schema
+45
+Alexandria University SEBAYT LMS Builder
+8.4 Content Structure
+{
+"LMS_ID": "ObjectId"
+,
+"Category_Name": "String"
+"Photo": "String"
+,
+"CategoryID": "ObjectId"
+,
+}
+Listing 12: Category Schema
+{
+"LMS_ID": "ObjectId"
+,
+"Bundle_ID": "ObjectId"
+"Bundle_name": "String"
+"Courses": ["ObjectId"]
+,
+,
+}
+Listing 13: Bundle Schema
+{
+}
+"LMS_ID": "ObjectId"
+,
+"instructorID": "ObjectId"
+"Name": "String"
+,
+"Photo": "String"
+,
+"Description": "String"
+Listing 14: Instructor Schema
+,
+{
+"Title": "String"
+,
+"Thumbnail": "String"
+,
+"Date_added": "Date"
+,
+"Description": "String"
+,
+"Instructor_ID": "ObjectId"
+,
+"Category_ID": "ObjectId"
+,
+"Certificate_Template_ID": "ObjectId"
+,
+"Prerequisites": ["ObjectId"],
+"Sections": [{
+"Section_Title": "String"
+,
+"Section_Type": "String"
+,
+"Resource_ID": "ObjectId"
+,
+"Section_Prerequisites": [{
+"section_id": "Number"
+,
+"Precentage_Of_Completion": "Number"
+}]
+}]
+}
+Listing 15: Course Schema
+46
+Alexandria University SEBAYT LMS Builder
+{
+}
+"outcomeId": "ObjectId"
+"name": "String"
+,
+"description": "String"
+,
+Listing 16: Learning Outcome Schema
+8.5 Assessments
+{
+}
+"quiz_Id": "ObjectId"
+,
+"name": "String"
+,
+"created_at": "Date"
+,
+"total_points": "Number"
+,
+"questions": ["ObjectId"],
+"time_limit": "Number"
+Listing 17: Quiz Schema
+{
+}
+"LMS_ID": "ObjectId"
+,
+"questionId": "ObjectId"
+,
+"questionText": "String"
+,
+"QuestionImage": "String"
+,
+"questionType": "String"
+,
+"points": "Number"
+,
+"LearningOutcomeId": "ObjectId"
+"Options": ["String"],
+"correctAnswer": "Mixed"
+,
+"GradingRubric": "String"
+Listing 18: Question Schema
+,
+{
+"QuizID": "ObjectId"
+"StudentId": "ObjectId"
+"Status": "String"
+,
+"Start-time": "Date"
+,
+,
+"End-time": "Date"
+,
+"totalScore": "Number"
+,
+"question_answers": [{
+"question_id": "ObjectId"
+"answer": "Mixed"
+,
+"IsCorrect": "Bool"
+,
+,
+"Score": "Number"
+,
+}
+}]
+Listing 19: QuizSubmission Schema
+47
+Alexandria University SEBAYT LMS Builder
+8.6 Certification
+{
+"LMS_ID": "ObjectId"
+,
+"Certificate_Template_ID": "ObjectId"
+"Name": "String"
+,
+"background_url": "String"
+,
+"Dimensions": { "width": "Number"
+,
+"Created_at": "Date"
+,
+"certificateFields": [{
+"Id": "ObjectId"
+,
+"field_key": "String"
+,
+"x_position": "Number"
+,
+"y_position": "Number"
+,
+"font_size": "Number"
+,
+"font_color": "String"
+,
+"font_family": "String"
+,
+"alignment": "String"
+,
+"height": "Number" },
+}]
+}
+Listing 20: CertificateTemplate Schema
+{
+"LMS_ID": "ObjectId"
+"certificate_Id": "ObjectId"
+"student_id": "ObjectId"
+"course_id": "ObjectId"
+"file_url": "String"
+,
+,
+,
+,
+"issued_at": "Date"
+,
+}
+Listing 21: Issued Certificate Schema
+8.7 Monetization & Coupons
+{
+"LMS_ID": "ObjectId"
+,
+"asset_type": "String"
+"asset_id": "ObjectId"
+,
+,
+"monetization_type": "String"
+,
+"price": "Number"
+,
+"default_policy": {
+"type": "String"
+,
+"duration_days": "Number"
+,
+"fixed_end_date": "Date"
+,
+"allow_extension_request": "Bool"
+}
+}
+Listing 22: Monetization Plan Schema
+48
+Alexandria University SEBAYT LMS Builder
+{
+}
+"LMS_ID": "ObjectId"
+,
+"Student_ID": "ObjectId"
+,
+"Date_Of_Enrollment": "Date"
+,
+"Monetization_Plan_ID": "ObjectId"
+"Expires_At": "Date"
+,
+"asset_type": "String"
+,
+"asset_id": "ObjectId"
+Listing 23: Enrollment Schema
+,
+{
+"coupon_name": "String"
+,
+"coupon_type": "String"
+,
+"discount_Value": "Number"
+,
+"Monetization_plans_IDs": ["ObjectId"],
+"Minimum_Activation": "Number"
+}
+Listing 24: Coupons Schema

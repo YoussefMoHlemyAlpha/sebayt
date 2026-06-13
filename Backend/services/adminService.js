@@ -1,0 +1,198 @@
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+const { parsePhoneNumberFromString } = require('libphonenumber-js');
+const createError = require('http-errors');
+const {
+  createAdmin,
+  findAdminByEmail,
+  findAdminById
+} = require('../models/admin');
+const { findLmsConfigurationsByIds } = require('../models/lmsConfiguration');
+const { resolvePermissions } = require('../config/permissions');
+
+const TOKEN_SECRET = process.env.AUTH_TOKEN_SECRET || 'sebayt-development-secret';
+const TOKEN_TTL = '7d';
+const BCRYPT_ROUNDS = 10;
+
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+
+const normalizeDomain = (domain) => {
+  return String(domain || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/+$/, '');
+};
+
+// Standardize a phone number to E.164 (e.g. +201001234567). Returns '' for an
+// empty input; throws 400 when a value is provided but is not a valid
+// international number.
+const normalizePhone = (raw) => {
+  const value = String(raw || '').trim();
+
+  if (!value) {
+    return '';
+  }
+
+  const parsed = parsePhoneNumberFromString(value);
+
+  if (!parsed || !parsed.isValid()) {
+    throw createError(400, 'Enter a valid phone number in international format, e.g. +20 100 123 4567');
+  }
+
+  return parsed.number;
+};
+
+const hashPassword = (password) => bcrypt.hash(String(password), BCRYPT_ROUNDS);
+
+const comparePassword = (password, storedPassword) => {
+  if (!storedPassword) {
+    return Promise.resolve(false);
+  }
+
+  return bcrypt.compare(String(password), storedPassword);
+};
+
+const signToken = (adminId) => {
+  return jwt.sign({ sub: String(adminId) }, TOKEN_SECRET, { expiresIn: TOKEN_TTL });
+};
+
+const verifyToken = (token) => {
+  try {
+    return jwt.verify(String(token || ''), TOKEN_SECRET);
+  } catch (error) {
+    if (error.name === 'TokenExpiredError') {
+      throw createError(401, 'Authentication token has expired');
+    }
+
+    throw createError(401, 'Invalid authentication token');
+  }
+};
+
+const serializeAdmin = (admin) => {
+  return {
+    id: admin._id,
+    name: admin.Name,
+    phone: admin.Phone,
+    email: admin.Email,
+    memberships: admin.Membership || []
+  };
+};
+
+const serializeLms = (lms) => {
+  return {
+    id: lms.LMS_ID || lms._id,
+    name: lms.LMS_Name,
+    domain: lms.LMS_Domain,
+    logo: lms.Logo,
+    currency: lms.Currency,
+    metadata: lms.Meta_Data
+  };
+};
+
+// Serialize an LMS together with the requesting admin's membership context
+// (account type, role, and effective permissions) for the dashboard switcher.
+const serializeLmsWithMembership = (lms, membership, role) => {
+  return {
+    ...serializeLms(lms),
+    accountType: membership ? membership.Account_type : null,
+    roleId: membership && membership.Role_ID ? membership.Role_ID : null,
+    roleName: role ? role.Role_Name : (membership && membership.Account_type === 'owner' ? 'Owner' : null),
+    permissions: resolvePermissions(membership, role)
+  };
+};
+
+const getAdminIdFromToken = (token) => {
+  const payload = verifyToken(token);
+
+  return payload.sub;
+};
+
+const ensureAccountPayload = (admin) => {
+  if (!admin.name || !admin.email || !admin.password) {
+    throw createError(400, 'Admin name, email, and password are required');
+  }
+
+  if (String(admin.password).length < 8) {
+    throw createError(400, 'Password must be at least 8 characters');
+  }
+};
+
+// Stage 1 of onboarding: create the admin account only. The admin chooses to
+// create or join an LMS afterwards, so they start with no memberships.
+const signupAdminAccount = async (payload) => {
+  const adminInput = (payload && payload.admin) || {};
+
+  ensureAccountPayload(adminInput);
+
+  const email = normalizeEmail(adminInput.email);
+  const phone = normalizePhone(adminInput.phone);
+  const existingAdmin = await findAdminByEmail(email);
+
+  if (existingAdmin) {
+    throw createError(409, 'An admin account already exists with this email');
+  }
+
+  const admin = await createAdmin({
+    Name: adminInput.name,
+    Phone: phone,
+    Email: email,
+    Password: await hashPassword(adminInput.password),
+    Membership: []
+  });
+
+  return {
+    token: signToken(admin._id),
+    admin: serializeAdmin(admin),
+    lms: []
+  };
+};
+
+const signinAdmin = async (payload) => {
+  const email = normalizeEmail(payload.email);
+  const password = String(payload.password || '');
+  const admin = await findAdminByEmail(email);
+
+  if (!admin || !(await comparePassword(password, admin.Password))) {
+    throw createError(401, 'Invalid email or password');
+  }
+
+  const lmsIds = (admin.Membership || []).map((membership) => membership.LMS_ID);
+  const lmsConfigurations = await findLmsConfigurationsByIds(lmsIds);
+
+  return {
+    token: signToken(admin._id),
+    admin: serializeAdmin(admin),
+    lms: lmsConfigurations.map(serializeLms)
+  };
+};
+
+const getAdminSession = async (token) => {
+  const payload = verifyToken(token);
+  const admin = await findAdminById(payload.sub);
+
+  if (!admin) {
+    throw createError(401, 'Admin account was not found');
+  }
+
+  const lmsIds = (admin.Membership || []).map((membership) => membership.LMS_ID);
+  const lmsConfigurations = await findLmsConfigurationsByIds(lmsIds);
+
+  return {
+    admin: serializeAdmin(admin),
+    lms: lmsConfigurations.map(serializeLms)
+  };
+};
+
+module.exports = {
+  signupAdminAccount,
+  signinAdmin,
+  getAdminSession,
+  verifyToken,
+  getAdminIdFromToken,
+  serializeLms,
+  serializeLmsWithMembership,
+  normalizeEmail,
+  normalizeDomain,
+  normalizePhone
+};
