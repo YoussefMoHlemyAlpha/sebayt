@@ -12,7 +12,9 @@ const PERMISSIONS = [
   { key: 'manage_payments', label: 'Manage payments', description: 'Configure payment gateways and monetization plans.' },
   { key: 'manage_certificates', label: 'Manage certificates', description: 'Design certificate templates and issue credentials.' },
   { key: 'manage_roles', label: 'Manage team & roles', description: 'Create roles and invite team members.' },
-  { key: 'view_analytics', label: 'View analytics', description: 'Access reports and platform analytics.' }
+  { key: 'view_analytics', label: 'View analytics', description: 'Access reports and platform analytics.' },
+  { key: 'manage_enrollments', label: 'Manage enrollments', description: 'Enroll students, review extension requests.' },
+  { key: 'view_transactions', label: 'View transactions', description: 'View transaction logs and financial analytics.' }
 ];
 
 const PERMISSION_KEYS = PERMISSIONS.map((permission) => permission.key);

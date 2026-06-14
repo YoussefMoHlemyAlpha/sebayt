@@ -1,5 +1,7 @@
 'use client';
 
+import { useState, useEffect } from 'react';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { DashboardProvider, useDashboard } from './DashboardContext';
@@ -19,6 +21,19 @@ const navItems = [
 function Shell({ children }) {
   const pathname = usePathname();
   const { session, lmsList, currentLms, loading, error, logout } = useDashboard();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-brand-blue">
+        <div className="glass-panel rounded-xl px-6 py-4 text-brand-gold opacity-0">Loading...</div>
+      </main>
+    );
+  }
 
   if (!session) {
     return (

@@ -16,4 +16,35 @@ const enrollmentSchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('Enrollment', enrollmentSchema, 'enrollments');
+enrollmentSchema.index({ LMS_ID: 1 });
+
+const Enrollment = mongoose.model('Enrollment', enrollmentSchema, 'enrollments');
+
+const createEnrollment = async (data) => {
+  return Enrollment.create(data);
+};
+
+const findEnrollmentsByLms = async (lmsId) => {
+  return Enrollment.find({ LMS_ID: lmsId }).sort({ createdAt: -1 });
+};
+
+const findEnrollmentById = async (id) => {
+  return Enrollment.findById(id);
+};
+
+const findEnrollmentsByStudent = async (lmsId, studentId) => {
+  return Enrollment.find({ LMS_ID: lmsId, Student_ID: studentId }).sort({ createdAt: -1 });
+};
+
+const updateEnrollmentExpiresAt = async (id, expiresAt) => {
+  return Enrollment.findByIdAndUpdate(id, { Expires_At: expiresAt }, { new: true });
+};
+
+module.exports = {
+  Enrollment,
+  createEnrollment,
+  findEnrollmentsByLms,
+  findEnrollmentById,
+  findEnrollmentsByStudent,
+  updateEnrollmentExpiresAt
+};

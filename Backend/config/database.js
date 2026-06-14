@@ -8,6 +8,7 @@ function connectDatabase(uri) {
   mongoose.set('strictQuery', true);
 
   return mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 }).then(() => {
+    console.log(`✅ MongoDB connected successfully → ${mongoUri}`);
     return mongoose.connection;
   });
 }

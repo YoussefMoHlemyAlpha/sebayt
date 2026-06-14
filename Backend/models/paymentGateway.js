@@ -22,4 +22,18 @@ const paymentGatewaySchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('PaymentGateway', paymentGatewaySchema, 'payment_gateways');
+const PaymentGateway = mongoose.model('PaymentGateway', paymentGatewaySchema, 'payment_gateways');
+
+const findAllPaymentGateways = async () => {
+  return PaymentGateway.find({});
+};
+
+const findPaymentGatewayByName = async (name) => {
+  return PaymentGateway.findOne({ Name: name });
+};
+
+module.exports = {
+  PaymentGateway,
+  findAllPaymentGateways,
+  findPaymentGatewayByName
+};

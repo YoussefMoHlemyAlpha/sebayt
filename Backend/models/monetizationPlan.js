@@ -24,5 +24,30 @@ const monetizationPlanSchema = new Schema(
   },
   { timestamps: true }
 );
+monetizationPlanSchema.index({ LMS_ID: 1 });
 
-module.exports = mongoose.model('MonetizationPlan', monetizationPlanSchema, 'monetization_plans');
+const MonetizationPlan = mongoose.model('MonetizationPlan', monetizationPlanSchema, 'monetization_plans');
+
+const createMonetizationPlan = async (data) => {
+  return MonetizationPlan.create(data);
+};
+
+const findMonetizationPlansByLms = async (lmsId) => {
+  return MonetizationPlan.find({ LMS_ID: lmsId }).sort({ createdAt: -1 });
+};
+
+const findMonetizationPlanById = async (id) => {
+  return MonetizationPlan.findById(id);
+};
+
+const findMonetizationPlansByIds = async (ids) => {
+  return MonetizationPlan.find({ _id: { $in: ids } });
+};
+
+module.exports = {
+  MonetizationPlan,
+  createMonetizationPlan,
+  findMonetizationPlansByLms,
+  findMonetizationPlanById,
+  findMonetizationPlansByIds
+};

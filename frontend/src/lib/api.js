@@ -1,6 +1,6 @@
 import { jwtDecode } from 'jwt-decode';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
 const request = async (path, options = {}) => {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -164,5 +164,107 @@ export const getNotifications = async () => {
 export const markNotificationRead = async (notificationId) => {
   return authedRequest(`/notifications/${notificationId}/read`, {
     method: 'POST'
+  });
+};
+
+// ----- Payment Gateways -----
+
+export const getPaymentGateways = async () => {
+  return authedRequest('/payment-gateways');
+};
+
+export const createSystemGateway = async (payload) => {
+  return authedRequest('/payment-gateways', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateSystemGateway = async (gatewayId, payload) => {
+  return authedRequest(`/payment-gateways/${gatewayId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteSystemGateway = async (gatewayId) => {
+  return authedRequest(`/payment-gateways/${gatewayId}`, {
+    method: 'DELETE'
+  });
+};
+
+export const getConfiguredGateways = async (lmsId) => {
+  return authedRequest(`/client-payment-gateways?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const configureGateway = async (payload) => {
+  return authedRequest('/client-payment-gateways', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const toggleGateway = async (gatewayId, lmsId, isActive) => {
+  return authedRequest(`/client-payment-gateways/${gatewayId}/toggle`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, isActive })
+  });
+};
+
+// ----- Monetization Plans -----
+
+export const getMonetizationPlans = async (lmsId) => {
+  return authedRequest(`/monetization-plans?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createMonetizationPlan = async (payload) => {
+  return authedRequest('/monetization-plans', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+// ----- Coupons -----
+
+export const getCoupons = async (lmsId) => {
+  return authedRequest(`/coupons?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createCouponApi = async (payload) => {
+  return authedRequest('/coupons', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+// ----- Transactions -----
+
+export const getTransactions = async (lmsId, page = 1, limit = 50) => {
+  return authedRequest(`/student-transactions?lmsId=${encodeURIComponent(lmsId)}&page=${page}&limit=${limit}`);
+};
+
+// ----- Enrollments -----
+
+export const getEnrollments = async (lmsId) => {
+  return authedRequest(`/enrollments?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const manualEnrollStudent = async (payload) => {
+  return authedRequest('/enrollments/manual', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+// ----- Extension Requests -----
+
+export const getExtensionRequests = async (lmsId) => {
+  return authedRequest(`/extension-requests?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const reviewExtensionRequest = async (requestId, payload) => {
+  return authedRequest(`/extension-requests/${requestId}/review`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
   });
 };

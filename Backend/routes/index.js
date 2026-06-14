@@ -23,5 +23,7 @@ router.use('/issued-certificates', require('./issuedCertificates'));
 router.use('/monetization-plans', require('./monetizationPlans'));
 router.use('/enrollments', require('./enrollments'));
 router.use('/coupons', require('./coupons'));
+router.use('/checkout', require('./checkout'));
+router.use('/extension-requests', require('./extensionRequests'));
 
 module.exports = router;

@@ -23,6 +23,7 @@ const courseSectionSchema = new Schema(
 
 const courseSchema = new Schema(
   {
+    LMS_ID: { type: ObjectId, required: true },
     Title: String,
     Thumbnail: String,
     Date_added: Date,
@@ -36,4 +37,20 @@ const courseSchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('Course', courseSchema, 'courses');
+courseSchema.index({ LMS_ID: 1 });
+
+const Course = mongoose.model('Course', courseSchema, 'courses');
+
+const findCourseById = async (id) => {
+  return Course.findById(id);
+};
+
+const findCoursesByLms = async (lmsId) => {
+  return Course.find({ LMS_ID: lmsId });
+};
+
+module.exports = {
+  Course,
+  findCourseById,
+  findCoursesByLms
+};

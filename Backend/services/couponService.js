@@ -1,0 +1,184 @@
+const createError = require('http-errors');
+const { requirePermission } = require('./accessService');
+const {
+  createCoupon: createCouponDoc,
+  findCouponsByLms,
+  findCouponByName
+} = require('../models/coupon');
+const { findMonetizationPlansByIds } = require('../models/monetizationPlan');
+
+/**
+ * Op 8.9.5.2 — Create a coupon.
+ */
+const createCoupon = async (adminId, lmsId, data) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const payload = data || {};
+  const couponName = String(payload.coupon_name || '').trim();
+  const couponType = payload.coupon_type;
+  const discountValue = payload.discount_Value;
+  const minimumActivation = payload.Minimum_Activation || 0;
+  const planIds = Array.isArray(payload.Monetization_plans_IDs) ? payload.Monetization_plans_IDs : [];
+
+  // Validate coupon_name: no spaces allowed.
+  if (!couponName) {
+    throw createError(400, 'coupon_name is required');
+  }
+  if (/\s/.test(couponName)) {
+    throw createError(400, 'coupon_name must not contain spaces');
+  }
+
+  // Check uniqueness within LMS.
+  const existing = await findCouponByName(lmsId, couponName);
+  if (existing) {
+    throw createError(409, 'A coupon with this name already exists in this LMS');
+  }
+
+  // Validate coupon_type.
+  if (!['percentage', 'fixed'].includes(couponType)) {
+    throw createError(400, 'coupon_type must be "percentage" or "fixed"');
+  }
+
+  // Validate discount_Value.
+  if (typeof discountValue !== 'number' || discountValue <= 0) {
+    throw createError(400, 'discount_Value must be a positive number');
+  }
+  if (couponType === 'percentage' && discountValue > 100) {
+    throw createError(400, 'Percentage discount cannot exceed 100');
+  }
+
+  // Validate that all referenced plans belong to this LMS.
+  if (planIds.length > 0) {
+    const plans = await findMonetizationPlansByIds(planIds);
+    const foundIds = plans.map((p) => String(p._id));
+    const missingIds = planIds.filter((id) => !foundIds.includes(String(id)));
+    if (missingIds.length > 0) {
+      throw createError(400, `Monetization plan(s) not found: ${missingIds.join(', ')}`);
+    }
+    const foreignPlans = plans.filter((p) => String(p.LMS_ID) !== String(lmsId));
+    if (foreignPlans.length > 0) {
+      throw createError(403, 'All referenced monetization plans must belong to this LMS');
+    }
+  }
+
+  const coupon = await createCouponDoc({
+    LMS_ID: lmsId,
+    coupon_name: couponName,
+    coupon_type: couponType,
+    discount_Value: discountValue,
+    Monetization_plans_IDs: planIds,
+    Minimum_Activation: minimumActivation
+  });
+
+  return serializeCoupon(coupon);
+};
+
+/**
+ * List all coupons for an LMS.
+ */
+const listCoupons = async (adminId, lmsId) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const coupons = await findCouponsByLms(lmsId);
+  return coupons.map(serializeCoupon);
+};
+
+/**
+ * FR-17 — Validate and calculate discount for a coupon applied to a cart.
+ *
+ * MULTI-ITEM DISCOUNT SPLITTING:
+ * - percentage: apply discount_Value% independently to each eligible item's price.
+ * - fixed: distribute discount_Value proportionally across eligible items based on
+ *   each item's share of the eligible items' combined subtotal. The per-item
+ *   DiscountApplied values sum to discount_Value, capped at the eligible subtotal.
+ *
+ * Minimum_Activation is a CART-TOTAL FLOOR — the coupon is only valid if the sum
+ * of ALL cart items' prices (before discount) >= Minimum_Activation. This is
+ * cart-level, not per-item.
+ *
+ * @param {string} lmsId - Tenant LMS ID.
+ * @param {string} couponName - The coupon code.
+ * @param {Array<{ monetizationPlanId: string, price: number }>} cartItems - Cart items with plan IDs and prices.
+ * @returns {{ coupon, itemDiscounts: Array<{ index, discount }>, totalDiscount }}
+ */
+const validateAndCalculateDiscount = async (lmsId, couponName, cartItems) => {
+  const coupon = await findCouponByName(lmsId, couponName);
+
+  if (!coupon) {
+    throw createError(404, 'Coupon not found');
+  }
+
+  // Cart-total floor check (Minimum_Activation).
+  const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
+  if (coupon.Minimum_Activation && cartTotal < coupon.Minimum_Activation) {
+    throw createError(400, `Cart total must be at least ${coupon.Minimum_Activation} to use this coupon`);
+  }
+
+  // Determine which cart items are eligible (their plan ID is in Monetization_plans_IDs).
+  const couponPlanIds = (coupon.Monetization_plans_IDs || []).map((id) => String(id));
+  const itemDiscounts = cartItems.map((item, index) => {
+    const eligible = couponPlanIds.length === 0 || couponPlanIds.includes(String(item.monetizationPlanId));
+    return { index, eligible, price: item.price, discount: 0 };
+  });
+
+  const eligibleItems = itemDiscounts.filter((i) => i.eligible);
+
+  if (eligibleItems.length === 0) {
+    throw createError(400, 'This coupon does not apply to any items in your cart');
+  }
+
+  const eligibleSubtotal = eligibleItems.reduce((sum, i) => sum + i.price, 0);
+
+  if (coupon.coupon_type === 'percentage') {
+    // Percentage: apply discount_Value% independently to each eligible item.
+    for (const item of eligibleItems) {
+      item.discount = item.price * (coupon.discount_Value / 100);
+    }
+  } else {
+    // Fixed: distribute discount_Value proportionally across eligible items.
+    // Capped at the eligible subtotal (can't discount more than the total).
+    const effectiveDiscount = Math.min(coupon.discount_Value, eligibleSubtotal);
+
+    for (const item of eligibleItems) {
+      if (eligibleSubtotal > 0) {
+        item.discount = (item.price / eligibleSubtotal) * effectiveDiscount;
+      }
+    }
+  }
+
+  // Write per-item discounts back (do NOT round intermediate values).
+  const totalDiscount = itemDiscounts.reduce((sum, i) => sum + i.discount, 0);
+
+  return {
+    coupon,
+    itemDiscounts: itemDiscounts.map(({ index, discount }) => ({ index, discount })),
+    totalDiscount
+  };
+};
+
+const serializeCoupon = (coupon) => ({
+  id: coupon._id,
+  lmsId: coupon.LMS_ID,
+  couponName: coupon.coupon_name,
+  couponType: coupon.coupon_type,
+  discountValue: coupon.discount_Value,
+  monetizationPlanIds: coupon.Monetization_plans_IDs || [],
+  minimumActivation: coupon.Minimum_Activation,
+  createdAt: coupon.createdAt,
+  updatedAt: coupon.updatedAt
+});
+
+module.exports = {
+  createCoupon,
+  listCoupons,
+  validateAndCalculateDiscount,
+  serializeCoupon
+};

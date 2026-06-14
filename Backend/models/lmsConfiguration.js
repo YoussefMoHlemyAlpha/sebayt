@@ -110,9 +110,14 @@ const findLmsConfigurationsByIds = async (ids) => {
   return LmsConfiguration.find({ LMS_ID: { $in: ids } });
 };
 
+const findLmsConfigurationById = async (lmsId) => {
+  return LmsConfiguration.findOne({ LMS_ID: lmsId });
+};
+
 module.exports = {
   LmsConfiguration,
   createLmsConfiguration,
   findLmsConfigurationByDomain,
-  findLmsConfigurationsByIds
+  findLmsConfigurationsByIds,
+  findLmsConfigurationById
 };
