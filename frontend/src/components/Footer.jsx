@@ -56,6 +56,7 @@ export default function Footer() {
           </div>
         </div>
         
+        
         <div className="border-t border-brand-blue pt-8 flex flex-col md:flex-row justify-between items-center">
           <p className="text-gray-500 text-sm mb-4 md:mb-0">
             &copy; {new Date().getFullYear()} SEBAYT LMS Builder. All rights reserved.

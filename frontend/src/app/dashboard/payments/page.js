@@ -12,6 +12,16 @@ import {
   toggleGateway
 } from '@/lib/api';
 
+const VIEWS = {
+  TENANT: 'tenant',
+  SYSTEM: 'system'
+};
+
+const isSecretField = (fieldType) => {
+  const t = (fieldType || '').toLowerCase();
+  return t === 'password' || t === 'secret';
+};
+
 const fieldTypeToInput = (fieldType) => {
   switch ((fieldType || '').toLowerCase()) {
     case 'password':
@@ -19,8 +29,6 @@ const fieldTypeToInput = (fieldType) => {
       return 'password';
     case 'number':
       return 'number';
-    case 'select':
-      return 'select';
     default:
       return 'text';
   }
@@ -30,18 +38,22 @@ export default function PaymentsPage() {
   const { currentLms } = useDashboard();
   const lmsId = currentLms?.id;
 
-  const [view, setView] = useState('tenant'); // 'tenant' or 'system'
+  const [view, setView] = useState(VIEWS.TENANT);
 
   const [availableGateways, setAvailableGateways] = useState([]);
   const [configuredGateways, setConfiguredGateways] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // --- Tenant View State ---
   const [expandedGateway, setExpandedGateway] = useState(null);
   const [credentials, setCredentials] = useState({});
   const [savingGateway, setSavingGateway] = useState(false);
   const [configError, setConfigError] = useState('');
-  const [configSuccess, setConfigSuccess] = useState('');
+  const [configSuccess, setConfigSuccess] = useState(null); // { gatewayName, message } | null
+  const [togglePendingId, setTogglePendingId] = useState(null);
+  const [toggleError, setToggleError] = useState(null); // { gatewayName, message } | null
+  const [confirmDialog, setConfirmDialog] = useState(null); // { title, message, onConfirm } | null
 
   // --- System View State ---
   const [systemModalOpen, setSystemModalOpen] = useState(false);
@@ -52,22 +64,32 @@ export default function PaymentsPage() {
   const [savingSystem, setSavingSystem] = useState(false);
   const [systemError, setSystemError] = useState('');
   
-  const fileInputRef = useRef(null);
+  // Increments on every loadData call. The response handler checks the
+  // captured token against the current one to avoid overwriting state
+  // with a stale response after a fast LMS switch.
+  const loadTokenRef = useRef(0);
 
   const loadData = useCallback(async () => {
     if (!lmsId) return;
+    const token = ++loadTokenRef.current;
+    setLoadError('');
     try {
       setLoading(true);
       const [gateways, configured] = await Promise.all([
         getPaymentGateways(),
         getConfiguredGateways(lmsId)
       ]);
+      if (token !== loadTokenRef.current) return; // a newer call has superseded us
       setAvailableGateways(gateways);
       setConfiguredGateways(configured);
     } catch (err) {
+      if (token !== loadTokenRef.current) return;
       console.error('Failed to load gateways', err);
+      setLoadError(err.message || 'Failed to load payment gateways.');
     } finally {
-      setLoading(false);
+      if (token === loadTokenRef.current) {
+        setLoading(false);
+      }
     }
   }, [lmsId]);
 
@@ -75,16 +97,31 @@ export default function PaymentsPage() {
     loadData();
   }, [loadData]);
 
+  // Reset per-tenant UI state when the user switches LMSes. Without this,
+  // the previously expanded gateway, draft credentials, and success/error
+  // messages leak into the new tenant's view.
+  useEffect(() => {
+    setExpandedGateway(null);
+    setCredentials({});
+    setConfigError('');
+    setConfigSuccess(null);
+    setTogglePendingId(null);
+    setToggleError(null);
+    setConfirmDialog(null);
+    setLoadError('');
+  }, [lmsId]);
+
   // --- Tenant Gateway Functions ---
   const handleExpand = (gateway) => {
     if (expandedGateway === gateway.name) {
       setExpandedGateway(null);
+      setConfigSuccess(null);
       return;
     }
     setExpandedGateway(gateway.name);
     setCredentials({});
     setConfigError('');
-    setConfigSuccess('');
+    setConfigSuccess(null);
   };
 
   const handleFieldChange = (fieldName, value) => {
@@ -95,21 +132,35 @@ export default function PaymentsPage() {
     e.preventDefault();
     if (!lmsId || !gatewayName) return;
 
+    const existing = configuredGateways.find((g) => g.gatewayType === gatewayName);
+    const existingCreds = existing?.credentials || {};
+
+    // Only send fields the user actually filled in. Merge with existing so
+    // a partial update doesn't wipe previously saved credentials.
+    const mergedCredentials = { ...existingCreds };
+    for (const [key, value] of Object.entries(credentials)) {
+      if (value !== '' && value != null) {
+        mergedCredentials[key] = value;
+      }
+    }
+
     setSavingGateway(true);
     setConfigError('');
-    setConfigSuccess('');
+    setConfigSuccess(null);
 
     try {
       await configureGateway({
         lmsId,
         gatewayType: gatewayName,
-        credentials
+        credentials: mergedCredentials
       });
-      setConfigSuccess(`${gatewayName} configured successfully!`);
+      setConfigSuccess({ gatewayName, message: `${gatewayName} configured successfully!` });
       setCredentials({});
       await loadData();
-      
-      // Close the configuration panel so it doesn't "stick" open
+
+      // Close the configuration panel so it doesn't "stick" open.
+      // The success message is also rendered in the card header so it
+      // remains visible after the form unmounts.
       setExpandedGateway(null);
     } catch (err) {
       setConfigError(err.message || 'Failed to configure gateway');
@@ -118,13 +169,20 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleToggleActive = async (existingId, isActive) => {
+  const handleToggleActive = async (existingId, gatewayName, isActive) => {
+    setTogglePendingId(existingId);
+    setToggleError(null);
     try {
       await toggleGateway(existingId, lmsId, isActive);
       await loadData();
     } catch (err) {
       console.error('Failed to toggle gateway status', err);
-      alert('Failed to update gateway status.');
+      setToggleError({
+        gatewayName,
+        message: err.message || 'Failed to update gateway status.'
+      });
+    } finally {
+      setTogglePendingId(null);
     }
   };
 
@@ -136,7 +194,7 @@ export default function PaymentsPage() {
       setSystemName(gateway.name);
       setSystemLogo(gateway.logo || '');
       // Deep copy to avoid mutating state directly
-      setSystemFields(JSON.parse(JSON.stringify(gateway.requiredFields || [])));
+      setSystemFields(structuredClone(gateway.requiredFields || []));
     } else {
       setEditingSystemId(null);
       setSystemName('');
@@ -152,13 +210,30 @@ export default function PaymentsPage() {
 
   const handleImageUpload = (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setSystemLogo(reader.result); // Base64 string
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    const MAX_BYTES = 1 * 1024 * 1024; // 1 MB
+    if (file.size > MAX_BYTES) {
+      setSystemError(`Image is too large (${Math.round(file.size / 1024)} KB). Max 1 MB.`);
+      e.target.value = '';
+      return;
     }
+    if (!file.type.startsWith('image/')) {
+      setSystemError('Selected file is not an image.');
+      e.target.value = '';
+      return;
+    }
+
+    setSystemError('');
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setSystemLogo(reader.result); // Base64 string
+    };
+    reader.onerror = () => {
+      setSystemError('Failed to read image file.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const addFieldRow = () => {
@@ -179,6 +254,16 @@ export default function PaymentsPage() {
     e.preventDefault();
     setSavingSystem(true);
     setSystemError('');
+
+    // Duplicate field_name check. The tenant form keys inputs by
+    // field_name, so duplicates would silently collide.
+    const names = systemFields.map((f) => (f.field_name || '').trim()).filter(Boolean);
+    const duplicates = names.filter((n, i) => names.indexOf(n) !== i);
+    if (duplicates.length > 0) {
+      setSystemError(`Duplicate field name: "${duplicates[0]}". Each field must be unique.`);
+      setSavingSystem(false);
+      return;
+    }
 
     const payload = {
       Name: systemName,
@@ -201,17 +286,24 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleDeleteSystemGateway = async (gatewayId) => {
-    if (!window.confirm('Are you sure you want to completely delete this global gateway? This may break existing tenant configurations.')) {
-      return;
-    }
-    try {
-      await deleteSystemGateway(gatewayId);
-      await loadData();
-    } catch (err) {
-      console.error(err);
-      alert('Failed to delete gateway');
-    }
+  const handleDeleteSystemGateway = (gateway) => {
+    setConfirmDialog({
+      title: `Delete "${gateway.name}"?`,
+      message:
+        'This will completely remove this global gateway. Existing tenant configurations that depend on it may break.',
+      confirmLabel: 'Delete',
+      confirmTone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        try {
+          await deleteSystemGateway(gateway.id);
+          await loadData();
+        } catch (err) {
+          console.error(err);
+          setSystemError(err.message || 'Failed to delete gateway');
+        }
+      }
+    });
   };
 
   if (!currentLms) {
@@ -228,21 +320,21 @@ export default function PaymentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-brand-blue-lighter/40 pb-5">
         <div>
           <h1 className="font-display text-2xl font-bold text-white mb-1">
-            {view === 'tenant' ? 'Payment Gateways' : 'Manage System Gateways'}
+            {view === VIEWS.TENANT ? 'Payment Gateways' : 'Manage System Gateways'}
           </h1>
           <p className="text-gray-400 text-sm">
-            {view === 'tenant' 
+            {view === VIEWS.TENANT 
               ? `Configure payment gateways for ` 
               : 'Add or modify the available payment gateways for all tenants.'}
-            {view === 'tenant' && <span className="text-brand-gold font-medium">{currentLms.name}</span>}
+            {view === VIEWS.TENANT && <span className="text-brand-gold font-medium">{currentLms.name}</span>}
           </p>
         </div>
         <div>
           <button
-            onClick={() => setView(view === 'tenant' ? 'system' : 'tenant')}
+            onClick={() => setView(view === VIEWS.TENANT ? VIEWS.SYSTEM : VIEWS.TENANT)}
             className="btn-secondary whitespace-nowrap px-4 py-2 text-sm text-brand-gold border border-brand-gold/50 hover:bg-brand-gold/10"
           >
-            {view === 'tenant' ? 'Manage System Gateways' : 'Back to Workspace Gateways'}
+            {view === VIEWS.TENANT ? 'Manage System Gateways' : 'Back to Workspace Gateways'}
           </button>
         </div>
       </div>
@@ -251,7 +343,18 @@ export default function PaymentsPage() {
         <div className="glass-panel rounded-xl p-8 text-center text-brand-gold animate-pulse">
           Loading gateways…
         </div>
-      ) : view === 'tenant' ? (
+      ) : loadError ? (
+        <div className="glass-panel rounded-xl p-6 flex items-center justify-between gap-4 border border-red-500/30">
+          <p className="text-sm text-red-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadData}
+            className="btn-secondary px-4 py-2 text-sm whitespace-nowrap"
+          >
+            Retry
+          </button>
+        </div>
+      ) : view === VIEWS.TENANT ? (
         /* ================= TENANT VIEW ================= */
         <div className="grid gap-6 md:grid-cols-2 items-start">
           {availableGateways.map((gateway) => {
@@ -281,7 +384,7 @@ export default function PaymentsPage() {
                       <h3 className="font-display font-bold text-white text-lg leading-tight">
                         {gateway.name}
                       </h3>
-                      
+
                       {/* Status & Toggle */}
                       <div className="mt-1 flex items-center gap-2">
                         <span
@@ -301,13 +404,34 @@ export default function PaymentsPage() {
 
                         {existing && (
                           <button
-                            onClick={() => handleToggleActive(existing.id, !existing.isActive)}
-                            className="text-xs text-brand-gold hover:underline"
+                            onClick={() => handleToggleActive(existing.id, gateway.name, !existing.isActive)}
+                            disabled={togglePendingId === existing.id}
+                            className="text-xs text-brand-gold hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label={`${existing.isActive ? 'Disable' : 'Enable'} ${gateway.name}`}
                           >
-                            {existing.isActive ? 'Disable' : 'Enable'}
+                            {togglePendingId === existing.id
+                              ? 'Updating…'
+                              : existing.isActive
+                              ? 'Disable'
+                              : 'Enable'}
                           </button>
                         )}
                       </div>
+
+                      {/* Card-level success message. Survives the form panel
+                          closing so the user actually sees the confirmation. */}
+                      {configSuccess && configSuccess.gatewayName === gateway.name && !isExpanded && (
+                        <p className="mt-2 text-xs text-emerald-400">
+                          {configSuccess.message}
+                        </p>
+                      )}
+
+                      {/* Card-level toggle error. Replaces the previous alert(). */}
+                      {toggleError && toggleError.gatewayName === gateway.name && (
+                        <p className="mt-2 text-xs text-red-400">
+                          {toggleError.message}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
@@ -325,20 +449,23 @@ export default function PaymentsPage() {
                       {/* Dynamic Fields */}
                       {(gateway.requiredFields || []).map((field) => {
                         const inputType = fieldTypeToInput(field.field_type);
+                        const hasExistingValue = Boolean(existing?.credentials?.[field.field_name]);
+                        const placeholder = hasExistingValue
+                          ? isSecretField(field.field_type)
+                            ? '•••••••• (saved — leave blank to keep)'
+                            : `${existing.credentials[field.field_name]} (saved)`
+                          : `Enter ${field.field_name}`;
                         return (
                           <div key={field.field_name}>
-                            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+                            <label htmlFor={`field-${field.field_name}`} className="block text-sm font-medium text-gray-300 mb-1.5">
                               {field.field_name}
                             </label>
                             <input
+                              id={`field-${field.field_name}`}
                               type={inputType}
                               value={credentials[field.field_name] || ''}
                               onChange={(e) => handleFieldChange(field.field_name, e.target.value)}
-                              placeholder={
-                                existing?.credentials?.[field.field_name]
-                                  ? existing.credentials[field.field_name]
-                                  : `Enter ${field.field_name}`
-                              }
+                              placeholder={placeholder}
                               className="w-full rounded-lg border border-brand-blue-lighter/60 bg-brand-blue/80 px-4 py-2.5 text-white placeholder-gray-500 outline-none transition focus:border-brand-gold/60 focus:ring-1 focus:ring-brand-gold/30"
                             />
                           </div>
@@ -351,9 +478,9 @@ export default function PaymentsPage() {
                           {configError}
                         </p>
                       )}
-                      {configSuccess && (
+                      {configSuccess && configSuccess.gatewayName === gateway.name && (
                         <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
-                          {configSuccess}
+                          {configSuccess.message}
                         </p>
                       )}
 
@@ -412,8 +539,8 @@ export default function PaymentsPage() {
                   >
                     Edit
                   </button>
-                  <button 
-                    onClick={() => handleDeleteSystemGateway(gateway.id)}
+                  <button
+                    onClick={() => handleDeleteSystemGateway(gateway)}
                     className="flex-1 bg-red-500/10 text-red-400 border border-red-500/20 rounded-lg hover:bg-red-500/20 py-1.5 text-sm transition"
                   >
                     Delete
@@ -437,6 +564,7 @@ export default function PaymentsPage() {
             <button
               onClick={closeSystemModal}
               className="absolute top-4 right-4 text-gray-400 hover:text-white"
+              aria-label="Close modal"
             >
               <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -451,8 +579,9 @@ export default function PaymentsPage() {
 
             <form onSubmit={handleSaveSystemGateway} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">Gateway Name</label>
+                <label htmlFor="systemName" className="block text-sm font-medium text-gray-300 mb-1">Gateway Name</label>
                 <input
+                  id="systemName"
                   type="text"
                   required
                   value={systemName}
@@ -463,13 +592,24 @@ export default function PaymentsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">Gateway Logo</label>
+                <label htmlFor="systemLogoUrl" className="block text-sm font-medium text-gray-300 mb-1">Gateway Logo</label>
                 <div className="flex items-center gap-4">
                   {systemLogo && (
-                    <img src={systemLogo} alt="Preview" className="h-10 w-10 rounded bg-white/10 object-contain p-1" />
+                    <div className="relative group">
+                      <img src={systemLogo} alt="Preview" className="h-10 w-10 rounded bg-white/10 object-contain p-1" />
+                      <button
+                        type="button"
+                        onClick={() => setSystemLogo('')}
+                        aria-label="Remove logo"
+                        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                      >
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                    </div>
                   )}
                   <div className="flex-1 flex flex-col gap-2">
                     <input
+                      id="systemLogoUrl"
                       type="url"
                       value={systemLogo.startsWith('data:') ? '' : systemLogo}
                       onChange={(e) => setSystemLogo(e.target.value)}
@@ -481,7 +621,6 @@ export default function PaymentsPage() {
                       <input 
                         type="file" 
                         accept="image/*"
-                        ref={fileInputRef}
                         onChange={handleImageUpload}
                         className="text-sm text-gray-400 file:mr-3 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:bg-brand-blue-lighter file:text-white hover:file:bg-brand-blue-light"
                       />
@@ -509,12 +648,14 @@ export default function PaymentsPage() {
                         type="text"
                         placeholder="Field Name (e.g. secret_key)"
                         required
+                        aria-label={`Field name ${idx + 1}`}
                         value={field.field_name}
                         onChange={(e) => updateFieldRow(idx, 'field_name', e.target.value)}
                         className="flex-1 rounded border border-brand-blue-lighter/60 bg-brand-blue-light/80 px-3 py-1.5 text-sm text-white"
                       />
                       <select
                         value={field.field_type}
+                        aria-label={`Field type ${idx + 1}`}
                         onChange={(e) => updateFieldRow(idx, 'field_type', e.target.value)}
                         className="w-28 rounded border border-brand-blue-lighter/60 bg-brand-blue-light/80 px-2 py-1.5 text-sm text-white"
                       >
@@ -525,6 +666,7 @@ export default function PaymentsPage() {
                       <button
                         type="button"
                         onClick={() => removeFieldRow(idx)}
+                        aria-label="Remove field"
                         className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -555,6 +697,38 @@ export default function PaymentsPage() {
                 {savingSystem ? 'Saving...' : editingSystemId ? 'Save Changes' : 'Create Global Gateway'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm dialog (replaces window.confirm / window.alert) */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="glass-panel w-full max-w-md rounded-2xl p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-white mb-2">
+              {confirmDialog.title}
+            </h3>
+            <p className="text-sm text-gray-300 mb-6">{confirmDialog.message}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="btn-secondary px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmDialog.onConfirm()}
+                className={
+                  confirmDialog.confirmTone === 'danger'
+                    ? 'px-4 py-2 text-sm rounded-lg bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25'
+                    : 'btn-primary px-4 py-2 text-sm'
+                }
+              >
+                {confirmDialog.confirmLabel || 'Confirm'}
+              </button>
+            </div>
           </div>
         </div>
       )}
