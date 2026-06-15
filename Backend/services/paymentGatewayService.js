@@ -168,62 +168,7 @@ const getActiveGatewaysForCheckout = async (lmsId) => {
   });
 };
 
-const createSystemGateway = async (data) => {
-  const { Name, Logo, Required_Fields } = data || {};
-  if (!Name) {
-    throw createError(400, 'Gateway Name is required');
-  }
-  
-  const existing = await findPaymentGatewayByName(Name);
-  if (existing) {
-    throw createError(400, `Gateway "${Name}" already exists`);
-  }
 
-  const PaymentGateway = require('../models/paymentGateway').PaymentGateway;
-  const newGateway = await PaymentGateway.create({
-    Name,
-    Logo: Logo || null,
-    Required_Fields: Required_Fields || []
-  });
-
-  return newGateway;
-};
-
-const deleteSystemGateway = async (gatewayId) => {
-  const PaymentGateway = require('../models/paymentGateway').PaymentGateway;
-  const gateway = await PaymentGateway.findByIdAndDelete(gatewayId);
-  if (!gateway) {
-    throw createError(404, 'Gateway not found');
-  }
-  return { success: true };
-};
-
-const updateSystemGateway = async (gatewayId, data) => {
-  const { Name, Logo, Required_Fields } = data || {};
-  if (!Name) {
-    throw createError(400, 'Gateway Name is required');
-  }
-  
-  const PaymentGateway = require('../models/paymentGateway').PaymentGateway;
-  
-  // Check if name is taken by another gateway
-  const existing = await PaymentGateway.findOne({ Name, _id: { $ne: gatewayId } });
-  if (existing) {
-    throw createError(400, `Gateway "${Name}" already exists`);
-  }
-
-  const updatedGateway = await PaymentGateway.findByIdAndUpdate(
-    gatewayId,
-    { Name, Logo: Logo || null, Required_Fields: Required_Fields || [] },
-    { new: true }
-  );
-
-  if (!updatedGateway) {
-    throw createError(404, 'Gateway not found');
-  }
-
-  return updatedGateway;
-};
 
 const toggleClientGateway = async (adminId, lmsId, gatewayId, isActive) => {
   if (!lmsId) throw createError(400, 'lmsId is required');
@@ -245,8 +190,5 @@ module.exports = {
   configureGateway,
   getConfiguredGateways,
   getActiveGatewaysForCheckout,
-  createSystemGateway,
-  deleteSystemGateway,
-  updateSystemGateway,
   toggleClientGateway
 };

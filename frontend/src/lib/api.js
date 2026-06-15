@@ -173,26 +173,6 @@ export const getPaymentGateways = async () => {
   return authedRequest('/payment-gateways');
 };
 
-export const createSystemGateway = async (payload) => {
-  return authedRequest('/payment-gateways', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-};
-
-export const updateSystemGateway = async (gatewayId, payload) => {
-  return authedRequest(`/payment-gateways/${gatewayId}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  });
-};
-
-export const deleteSystemGateway = async (gatewayId) => {
-  return authedRequest(`/payment-gateways/${gatewayId}`, {
-    method: 'DELETE'
-  });
-};
-
 export const getConfiguredGateways = async (lmsId) => {
   return authedRequest(`/client-payment-gateways?lmsId=${encodeURIComponent(lmsId)}`);
 };
