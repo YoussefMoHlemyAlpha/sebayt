@@ -38,8 +38,13 @@ const findTransactionsByLms = async (lmsId, { page = 1, limit = 50 } = {}) => {
   return { transactions, total, page, limit };
 };
 
+const findByGatewayTransactionId = async (gatewayTransactionId) => {
+  return StudentTransaction.find({ GatewayTransactionID: gatewayTransactionId });
+};
+
 module.exports = {
   StudentTransaction,
   createStudentTransactions,
-  findTransactionsByLms
+  findTransactionsByLms,
+  findByGatewayTransactionId
 };

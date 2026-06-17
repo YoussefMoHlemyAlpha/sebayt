@@ -5,7 +5,7 @@ const {
   findMonetizationPlansByLms,
   findMonetizationPlanById
 } = require('../models/monetizationPlan');
-const { findCourseById } = require('../models/course');
+const { findCourseById } = require('../models/courseModel');
 
 // Lazy-require to avoid circular dependencies — these models export plain objects.
 const getBundle = () => require('../models/bundle');

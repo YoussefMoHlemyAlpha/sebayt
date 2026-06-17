@@ -27,4 +27,7 @@ router.use('/coupons', require('./coupons'));
 router.use('/checkout', require('./checkout'));
 router.use('/extension-requests', require('./extensionRequests'));
 
+// Student-facing domain-scoped routes (§8.10)
+router.use('/lms/:domain', require('./studentPortal'));
+
 module.exports = router;

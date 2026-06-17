@@ -1,0 +1,448 @@
+{
+  "info": {
+    "name": "SEBAYT Student Portal API (§8.10)",
+    "description": "Complete collection for Student Operations endpoints. Covers Student Account (registration, login, profile) and Enrollment & Commerce (coupon, checkout, webhook, manual enrollment, extension requests).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001/api", "type": "string" },
+    { "key": "domain", "value": "test-academy", "type": "string" },
+    { "key": "studentToken", "value": "", "type": "string" },
+    { "key": "adminToken", "value": "", "type": "string" },
+    { "key": "studentId", "value": "", "type": "string" },
+    { "key": "monetizationPlanId", "value": "", "type": "string" },
+    { "key": "enrollmentId", "value": "", "type": "string" },
+    { "key": "extensionRequestId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "8.10.1 — Student Account",
+      "item": [
+        {
+          "name": "GET Registration Fields (success)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/registration-fields",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "registration-fields"]
+            }
+          }
+        },
+        {
+          "name": "GET Registration Fields (unknown domain)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/lms/nonexistent-domain/registration-fields",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "nonexistent-domain", "registration-fields"]
+            }
+          }
+        },
+        {
+          "name": "POST Register Student (success)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.token) {",
+                  "  pm.collectionVariables.set('studentToken', json.data.token);",
+                  "  pm.collectionVariables.set('studentId', json.data.student.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"student12345\",\n  \"name\": \"Test Student\",\n  \"phone_number\": \"+201001234567\",\n  \"additional_fields\": [\n    { \"unique_key\": \"full_name\", \"Value\": \"Test Student\", \"field_type\": \"Text\" },\n    { \"unique_key\": \"age\", \"Value\": 25, \"field_type\": \"Number\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST Register Student (duplicate email → 409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"another12345\",\n  \"name\": \"Duplicate\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST Register Student (short password → 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newstudent@example.com\",\n  \"password\": \"123\",\n  \"name\": \"Short Pass\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST Register Student (validation failure → 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"valid@example.com\",\n  \"password\": \"validpass123\",\n  \"name\": \"Valid Name\",\n  \"additional_fields\": [\n    { \"unique_key\": \"full_name\", \"Value\": \"A\", \"field_type\": \"Text\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST Login Student (success)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.token) {",
+                  "  pm.collectionVariables.set('studentToken', json.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"student12345\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST Login Student (wrong password → 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"wrongpassword\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST Login Student (nonexistent email → 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody@example.com\",\n  \"password\": \"whatever12345\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "login"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Update Profile (success)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Name\",\n  \"phone_number\": \"+201111111111\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/students/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "students", "me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Update Profile (no auth → 401)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"No Auth\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/students/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "students", "me"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8.10.2 — Enrollment & Commerce",
+      "item": [
+        {
+          "name": "POST Apply Coupon (success)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coupon_name\": \"SAVE20\",\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\" }]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/cart/apply-coupon",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "cart", "apply-coupon"]
+            }
+          }
+        },
+        {
+          "name": "POST Apply Coupon (not found → 404)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coupon_name\": \"NONEXISTENT\",\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\" }]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/cart/apply-coupon",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "cart", "apply-coupon"]
+            }
+          }
+        },
+        {
+          "name": "POST Apply Coupon (empty cart → 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coupon_name\": \"SAVE20\",\n  \"items\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/cart/apply-coupon",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "cart", "apply-coupon"]
+            }
+          }
+        },
+        {
+          "name": "POST Checkout Initiate (success, sandbox)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.enrollments && json.data.enrollments.length) {",
+                  "  pm.collectionVariables.set('enrollmentId', json.data.enrollments[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\" }],\n  \"gatewayType\": \"Mock\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/checkout/initiate",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "checkout", "initiate"]
+            }
+          }
+        },
+        {
+          "name": "POST Checkout Initiate (no auth → 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\" }],\n  \"gatewayType\": \"Mock\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/checkout/initiate",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "checkout", "initiate"]
+            }
+          }
+        },
+        {
+          "name": "POST Payment Webhook (success)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gatewayTransactionId\": \"webhook_manual_test_001\",\n  \"studentId\": \"{{studentId}}\",\n  \"status\": \"success\",\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\", \"amount\": 49.99 }]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/webhooks/payment/Mock",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "webhooks", "payment", "Mock"]
+            }
+          }
+        },
+        {
+          "name": "POST Payment Webhook (idempotent retry)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gatewayTransactionId\": \"webhook_manual_test_001\",\n  \"studentId\": \"{{studentId}}\",\n  \"status\": \"success\",\n  \"items\": [{ \"monetizationPlanId\": \"{{monetizationPlanId}}\", \"amount\": 49.99 }]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/webhooks/payment/Mock",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "webhooks", "payment", "Mock"]
+            }
+          }
+        },
+        {
+          "name": "POST Manual Enrollment (admin, success)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentId\": \"{{studentId}}\",\n  \"asset_type\": \"Platform\",\n  \"expiresAt\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/enrollments/manual",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "enrollments", "manual"]
+            }
+          }
+        },
+        {
+          "name": "POST Request Extension (student)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) {",
+                  "  pm.collectionVariables.set('extensionRequestId', json.data.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Please extend my access, I need more time to finish the course.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/enrollments/{{enrollmentId}}/request-extension",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "enrollments", "{{enrollmentId}}", "request-extension"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Extension Review (admin approve)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"APPROVE\",\n  \"newExpiresAt\": \"2027-01-01T00:00:00.000Z\",\n  \"adminResponseNote\": \"Approved for good standing.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/enrollments/{{extensionRequestId}}/extension-review",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "enrollments", "{{extensionRequestId}}", "extension-review"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Extension Review (admin deny)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"DISAPPROVE\",\n  \"adminResponseNote\": \"Request denied — no extension available at this time.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/lms/{{domain}}/enrollments/{{extensionRequestId}}/extension-review",
+              "host": ["{{baseUrl}}"],
+              "path": ["lms", "{{domain}}", "enrollments", "{{extensionRequestId}}", "extension-review"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

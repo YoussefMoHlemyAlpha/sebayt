@@ -2,7 +2,7 @@ const createError = require('http-errors');
 const { requirePermission } = require('./accessService');
 const { findTransactionsByLms } = require('../models/studentTransaction');
 const { findMonetizationPlansByIds } = require('../models/monetizationPlan');
-const { findCourseById } = require('../models/course');
+const { findCourseById } = require('../models/courseModel');
 
 // Lazy-require to avoid circular dependencies.
 const getBundle = () => require('../models/bundle');

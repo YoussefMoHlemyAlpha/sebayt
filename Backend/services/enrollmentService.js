@@ -1,7 +1,46 @@
 const createError = require('http-errors');
 const { requirePermission } = require('./accessService');
 const { createEnrollment, findEnrollmentsByLms } = require('../models/enrollment');
-const { verifyAssetOwnership } = require('./commerceService');
+const { verifyAssetOwnership, resolveExpiresAt } = require('./commerceService');
+
+/**
+ * Shared core logic for building and saving an Enrollment document.
+ * Handles the calculation of Expires_At across all branches and creating the document.
+ * 
+ * @param {string} studentId
+ * @param {string} lmsId
+ * @param {string} assetType
+ * @param {string} assetId
+ * @param {object|null} plan - monetizationPlan (null for manual enrollments)
+ * @param {Date|null} manualExpiresAt - optional explicit expiration date
+ * @param {string} source - e.g. 'manual', 'webhook', 'sandbox_checkout'
+ */
+const buildAndCreateEnrollment = async (studentId, lmsId, assetType, assetId, plan, manualExpiresAt, source) => {
+  const now = new Date();
+  let expiresAt;
+
+  if (plan) {
+    if (plan.monetization_type === 'SUBSCRIPTION') {
+      expiresAt = null;
+    } else {
+      expiresAt = resolveExpiresAt(plan, now);
+    }
+  } else {
+    expiresAt = manualExpiresAt ? new Date(manualExpiresAt) : null;
+  }
+
+  const enrollment = await createEnrollment({
+    LMS_ID: lmsId,
+    Student_ID: studentId,
+    Date_Of_Enrollment: now,
+    Monetization_Plan_ID: plan ? plan._id : null,
+    asset_type: assetType,
+    asset_id: assetType === 'Platform' ? null : assetId,
+    Expires_At: expiresAt
+  });
+
+  return enrollment;
+};
 
 /**
  * FR-19 — Manual Enrollment (Non-Commerce Support).
@@ -48,15 +87,15 @@ const manualEnroll = async (adminId, lmsId, data) => {
     await verifyAssetOwnership(assetType, assetId, lmsId);
   }
 
-  const enrollment = await createEnrollment({
-    LMS_ID: lmsId,
-    Student_ID: studentId,
-    Date_Of_Enrollment: new Date(),
-    Monetization_Plan_ID: null, // No plan — manual enrollment
-    asset_type: assetType,
-    asset_id: assetType === 'Platform' ? null : assetId,
-    Expires_At: expiresAt ? new Date(expiresAt) : null
-  });
+  const enrollment = await buildAndCreateEnrollment(
+    studentId,
+    lmsId,
+    assetType,
+    assetId,
+    null,
+    expiresAt,
+    'manual'
+  );
 
   return serializeEnrollment(enrollment);
 };
@@ -88,6 +127,7 @@ const serializeEnrollment = (enrollment) => ({
 });
 
 module.exports = {
+  buildAndCreateEnrollment,
   manualEnroll,
   listEnrollments,
   serializeEnrollment
