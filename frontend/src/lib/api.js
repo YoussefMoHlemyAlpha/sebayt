@@ -191,6 +191,33 @@ export const toggleGateway = async (gatewayId, lmsId, isActive) => {
   });
 };
 
+// ----- Courses -----
+
+export const getCourses = async (lmsId) => {
+  return authedRequest(`/courses?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getCourseFormOptions = async (lmsId) => {
+  return authedRequest(`/courses/form-options?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getCourse = async (lmsId, courseId) => {
+  return authedRequest(`/courses/${courseId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const updateCourse = async (courseId, payload) => {
+  return authedRequest(`/courses/${courseId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteCourse = async (lmsId, courseId) => {
+  return authedRequest(`/courses/${courseId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Monetization Plans -----
 
 export const getMonetizationPlans = async (lmsId) => {
@@ -204,6 +231,53 @@ export const createMonetizationPlan = async (payload) => {
   });
 };
 
+// ----- Upload URL helper -----
+
+export const getUploadUrl = (filePath) => {
+  if (!filePath) {
+    return '';
+  }
+
+  if (filePath.startsWith('http') || filePath.startsWith('data:')) {
+    return filePath;
+  }
+
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+  const serverBase = apiBase.replace(/\/api\/?$/, '');
+
+  return `${serverBase}${filePath.startsWith('/') ? filePath : `/${filePath}`}`;
+};
+
+// ----- Categories -----
+
+export const getCategories = async (lmsId) => {
+  return authedRequest(`/categories?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getCategory = async (lmsId, categoryId) => {
+  return authedRequest(`/categories/${categoryId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createCategory = async (payload) => {
+  return authedRequest('/categories', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateCategory = async (categoryId, payload) => {
+  return authedRequest(`/categories/${categoryId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteCategory = async (lmsId, categoryId) => {
+  return authedRequest(`/categories/${categoryId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Coupons -----
 
 export const getCoupons = async (lmsId) => {
@@ -214,6 +288,36 @@ export const createCouponApi = async (payload) => {
   return authedRequest('/coupons', {
     method: 'POST',
     body: JSON.stringify(payload)
+  });
+};
+
+// ----- Instructors -----
+
+export const getInstructors = async (lmsId) => {
+  return authedRequest(`/instructors?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getInstructor = async (lmsId, instructorId) => {
+  return authedRequest(`/instructors/${instructorId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createInstructor = async (payload) => {
+  return authedRequest('/instructors', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateInstructor = async (instructorId, payload) => {
+  return authedRequest(`/instructors/${instructorId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteInstructor = async (lmsId, instructorId) => {
+  return authedRequest(`/instructors/${instructorId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
   });
 };
 
@@ -236,6 +340,36 @@ export const manualEnrollStudent = async (payload) => {
   });
 };
 
+// ----- Certificate templates -----
+
+export const getCertificateTemplates = async (lmsId) => {
+  return authedRequest(`/certificate-templates?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getCertificateTemplate = async (lmsId, templateId) => {
+  return authedRequest(`/certificate-templates/${templateId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createCertificateTemplate = async (payload) => {
+  return authedRequest('/certificate-templates', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateCertificateTemplate = async (templateId, payload) => {
+  return authedRequest(`/certificate-templates/${templateId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteCertificateTemplate = async (lmsId, templateId) => {
+  return authedRequest(`/certificate-templates/${templateId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Extension Requests -----
 
 export const getExtensionRequests = async (lmsId) => {
@@ -246,5 +380,166 @@ export const reviewExtensionRequest = async (requestId, payload) => {
   return authedRequest(`/extension-requests/${requestId}/review`, {
     method: 'POST',
     body: JSON.stringify(payload)
+  });
+};
+
+// ----- Media files -----
+
+export const getMediaFiles = async (lmsId, fileType) => {
+  const query = new URLSearchParams({ lmsId: String(lmsId) });
+
+  if (fileType) {
+    query.set('fileType', fileType);
+  }
+
+  return authedRequest(`/mediafiles?${query.toString()}`);
+};
+
+export const getMediaFile = async (lmsId, mediaFileId) => {
+  return authedRequest(`/mediafiles/${mediaFileId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createMediaFile = async (payload) => {
+  return authedRequest('/mediafiles', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const uploadMediaFile = async (lmsId, file, title) => {
+  const session = readSession();
+  const token = session && session.token;
+  const formData = new FormData();
+
+  formData.append('lmsId', String(lmsId));
+  formData.append('file', file);
+
+  if (title) {
+    formData.append('title', title);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/mediafiles/upload`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: formData
+  });
+
+  const body = await response.json();
+
+  if (!response.ok || !body.success) {
+    throw new Error(body.message || 'Upload failed');
+  }
+
+  return body.data;
+};
+
+export const updateMediaFile = async (mediaFileId, payload) => {
+  return authedRequest(`/mediafiles/${mediaFileId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteMediaFile = async (lmsId, mediaFileId) => {
+  return authedRequest(`/mediafiles/${mediaFileId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+// ----- Learning outcomes -----
+
+export const getLearningOutcomes = async (lmsId) => {
+  return authedRequest(`/learning-outcomes?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createLearningOutcome = async (payload) => {
+  return authedRequest('/learning-outcomes', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateLearningOutcome = async (outcomeId, payload) => {
+  return authedRequest(`/learning-outcomes/${outcomeId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteLearningOutcome = async (lmsId, outcomeId) => {
+  return authedRequest(`/learning-outcomes/${outcomeId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+// ----- Questions -----
+
+export const getQuestions = async (lmsId) => {
+  return authedRequest(`/questions?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createQuestion = async (payload) => {
+  return authedRequest('/questions', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateQuestion = async (questionId, payload) => {
+  return authedRequest(`/questions/${questionId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteQuestion = async (lmsId, questionId) => {
+  return authedRequest(`/questions/${questionId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+// ----- Quizzes -----
+
+export const getQuizzes = async (lmsId) => {
+  return authedRequest(`/quizzes?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getQuiz = async (lmsId, quizId) => {
+  return authedRequest(`/quizzes/${quizId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createQuiz = async (payload) => {
+  return authedRequest('/quizzes', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateQuiz = async (quizId, payload) => {
+  return authedRequest(`/quizzes/${quizId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const addQuestionsToQuiz = async (quizId, payload) => {
+  return authedRequest(`/quizzes/${quizId}/questions`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const removeQuestionFromQuiz = async (lmsId, quizId, questionId) => {
+  return authedRequest(
+    `/quizzes/${quizId}/questions/${questionId}?lmsId=${encodeURIComponent(lmsId)}`,
+    { method: 'DELETE' }
+  );
+};
+
+export const deleteQuiz = async (lmsId, quizId) => {
+  return authedRequest(`/quizzes/${quizId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
   });
 };

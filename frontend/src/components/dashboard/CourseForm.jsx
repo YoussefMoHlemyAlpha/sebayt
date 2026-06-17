@@ -1,0 +1,529 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useFieldArray, useForm } from 'react-hook-form';
+import Link from 'next/link';
+import { inputClassName } from '@/components/dashboard/formStyles';
+
+const SECTION_TYPES = ['Video', 'Content', 'Quiz'];
+
+const SECTION_MEDIA_TYPES = {
+  Video: 'Video',
+  Content: 'Content'
+};
+
+const emptySection = () => ({
+  sectionTitle: '',
+  sectionType: 'Video',
+  resourceId: '',
+  sectionPrerequisites: []
+});
+
+export default function CourseForm({
+  lmsId,
+  initialValues,
+  formOptions,
+  onSubmit,
+  submitLabel,
+  cancelHref
+}) {
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [thumbnailPreview, setThumbnailPreview] = useState(initialValues?.thumbnail || '');
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors }
+  } = useForm({
+    defaultValues: {
+      title: '',
+      description: '',
+      thumbnail: '',
+      categoryId: '',
+      instructorId: '',
+      certificateTemplateId: '',
+      prerequisites: [],
+      sections: [emptySection()],
+      ...initialValues
+    }
+  });
+
+  const { fields, append, remove, move } = useFieldArray({
+    control,
+    name: 'sections'
+  });
+
+  const watchedSections = watch('sections');
+  const watchedPrerequisites = watch('prerequisites') || [];
+
+  useEffect(() => {
+    if (initialValues) {
+      reset({
+        title: '',
+        description: '',
+        thumbnail: '',
+        categoryId: '',
+        instructorId: '',
+        certificateTemplateId: '',
+        prerequisites: [],
+        sections: [emptySection()],
+        ...initialValues
+      });
+      setThumbnailPreview(initialValues.thumbnail || '');
+    }
+  }, [initialValues, reset]);
+
+  const handleThumbnailFile = (event) => {
+    const file = event.target.files && event.target.files[0];
+
+    if (!file) {
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      setValue('thumbnail', result);
+      setThumbnailPreview(result);
+    };
+
+    reader.readAsDataURL(file);
+  };
+
+  const togglePrerequisite = (courseId) => {
+    const id = String(courseId);
+    const next = watchedPrerequisites.includes(id)
+      ? watchedPrerequisites.filter((item) => item !== id)
+      : [...watchedPrerequisites, id];
+
+    setValue('prerequisites', next);
+  };
+
+  const submitForm = async (values) => {
+    setSubmitting(true);
+    setSubmitError('');
+
+    try {
+      await onSubmit({
+        lmsId,
+        title: values.title,
+        description: values.description,
+        thumbnail: values.thumbnail,
+        categoryId: values.categoryId || undefined,
+        instructorId: values.instructorId || undefined,
+        certificateTemplateId: values.certificateTemplateId || undefined,
+        prerequisites: values.prerequisites || [],
+        sections: (values.sections || []).map((section) => ({
+          sectionTitle: section.sectionTitle,
+          sectionType: section.sectionType,
+          resourceId: section.resourceId || undefined,
+          sectionPrerequisites: (section.sectionPrerequisites || []).map((prereq) => ({
+            sectionId: Number(prereq.sectionId),
+            percentageOfCompletion: Number(prereq.percentageOfCompletion)
+          }))
+        }))
+      });
+    } catch (error) {
+      setSubmitError(error.message || 'Could not save course');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const prerequisiteCourseOptions = (formOptions?.courses || []).filter(
+    (course) => !initialValues?.courseId || String(course.id) !== String(initialValues.courseId)
+  );
+
+  return (
+    <form onSubmit={handleSubmit(submitForm)} className="space-y-8">
+      <section className="glass-panel rounded-2xl p-6">
+        <h2 className="font-display text-xl font-bold text-white">Basic information</h2>
+        <p className="mt-1 text-sm text-gray-400">Title, description, and thumbnail for the course.</p>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-sm text-gray-300">Title</label>
+            <input
+              {...register('title', { required: 'Title is required' })}
+              placeholder="Introduction to Web Development"
+              className={inputClassName}
+            />
+            {errors.title ? (
+              <p className="mt-1 text-xs text-red-300">{errors.title.message}</p>
+            ) : null}
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-sm text-gray-300">Description</label>
+            <textarea
+              {...register('description')}
+              rows={4}
+              placeholder="What will students learn?"
+              className={inputClassName}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm text-gray-300">Thumbnail URL</label>
+            <input
+              {...register('thumbnail')}
+              placeholder="https://example.com/thumbnail.jpg"
+              className={inputClassName}
+              onChange={(event) => {
+                register('thumbnail').onChange(event);
+                setThumbnailPreview(event.target.value);
+              }}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm text-gray-300">Upload thumbnail</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleThumbnailFile}
+              className="block w-full text-sm text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-gold file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-blue"
+            />
+            <p className="mt-1 text-xs text-gray-500">Stored as a data URL when uploaded locally.</p>
+          </div>
+
+          {thumbnailPreview ? (
+            <div className="md:col-span-2">
+              <img
+                src={thumbnailPreview}
+                alt="Thumbnail preview"
+                className="h-32 w-56 rounded-lg object-cover"
+              />
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="glass-panel rounded-2xl p-6">
+        <h2 className="font-display text-xl font-bold text-white">Relationships</h2>
+        <p className="mt-1 text-sm text-gray-400">Link category, instructor, and certificate template.</p>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-sm text-gray-300">Category</label>
+            <select {...register('categoryId')} className={inputClassName}>
+              <option value="" className="bg-brand-blue">
+                No category
+              </option>
+              {(formOptions?.categories || []).map((item) => (
+                <option key={item.id} value={item.id} className="bg-brand-blue">
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm text-gray-300">Instructor</label>
+            <select {...register('instructorId')} className={inputClassName}>
+              <option value="" className="bg-brand-blue">
+                No instructor
+              </option>
+              {(formOptions?.instructors || []).map((item) => (
+                <option key={item.id} value={item.id} className="bg-brand-blue">
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm text-gray-300">Certificate template</label>
+            <select {...register('certificateTemplateId')} className={inputClassName}>
+              <option value="" className="bg-brand-blue">
+                No template
+              </option>
+              {(formOptions?.certificateTemplates || []).map((item) => (
+                <option key={item.id} value={item.id} className="bg-brand-blue">
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section className="glass-panel rounded-2xl p-6">
+        <h2 className="font-display text-xl font-bold text-white">Course prerequisites</h2>
+        <p className="mt-1 text-sm text-gray-400">
+          Students must complete these courses before enrolling in this one.
+        </p>
+
+        {prerequisiteCourseOptions.length === 0 ? (
+          <p className="mt-4 text-sm text-gray-500">No other courses available yet.</p>
+        ) : (
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {prerequisiteCourseOptions.map((course) => {
+              const checked = watchedPrerequisites.includes(String(course.id));
+
+              return (
+                <label
+                  key={course.id}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 transition ${
+                    checked
+                      ? 'border-brand-gold/50 bg-brand-gold/10'
+                      : 'border-brand-blue-lighter/70 bg-brand-blue/40 hover:border-brand-gold/30'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePrerequisite(course.id)}
+                    className="accent-[#FFD700]"
+                  />
+                  <span className="text-sm text-white">{course.title}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="glass-panel rounded-2xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-white">Sections</h2>
+            <p className="mt-1 text-sm text-gray-400">
+              Build the course structure. Reorder sections with the arrow buttons.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => append(emptySection())}
+            className="btn-secondary px-4 py-2 text-sm"
+          >
+            Add section
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-5">
+          {fields.map((field, index) => (
+            <SectionEditor
+              key={field.id}
+              index={index}
+              totalSections={fields.length}
+              register={register}
+              control={control}
+              inputClassName={inputClassName}
+              watchedSection={watchedSections?.[index]}
+              mediaFiles={formOptions?.mediaFiles || []}
+              quizzes={formOptions?.quizzes || []}
+              onMoveUp={() => move(index, index - 1)}
+              onMoveDown={() => move(index, index + 1)}
+              onRemove={() => remove(index)}
+            />
+          ))}
+        </div>
+      </section>
+
+      {submitError ? (
+        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {submitError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={submitting} className="btn-primary px-6 py-2.5 disabled:opacity-60">
+          {submitting ? 'Saving…' : submitLabel}
+        </button>
+        <Link href={cancelHref} className="btn-secondary px-6 py-2.5 text-sm">
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+function SectionEditor({
+  index,
+  totalSections,
+  register,
+  control,
+  inputClassName,
+  watchedSection,
+  mediaFiles,
+  quizzes,
+  onMoveUp,
+  onMoveDown,
+  onRemove
+}) {
+  const {
+    fields: prerequisiteFields,
+    append: appendPrerequisite,
+    remove: removePrerequisite
+  } = useFieldArray({
+    control,
+    name: `sections.${index}.sectionPrerequisites`
+  });
+
+  const sectionType = watchedSection?.sectionType || 'Video';
+  const isQuizSection = sectionType === 'Quiz';
+  const filteredMediaFiles = mediaFiles.filter(
+    (item) => item.fileType === SECTION_MEDIA_TYPES[sectionType]
+  );
+  const resourceOptions = isQuizSection ? quizzes : filteredMediaFiles;
+
+  const previousSectionOptions = Array.from({ length: index }, (_, sectionIndex) => ({
+    value: sectionIndex,
+    label: `Section ${sectionIndex + 1}`
+  }));
+
+  return (
+    <div className="rounded-xl border border-brand-blue-lighter/70 bg-brand-blue/35 p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-semibold text-white">Section {index + 1}</h3>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={onMoveUp}
+            className="rounded-lg border border-brand-blue-lighter px-2.5 py-1 text-xs text-gray-300 disabled:opacity-40"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            disabled={index >= totalSections - 1}
+            onClick={onMoveDown}
+            className="rounded-lg border border-brand-blue-lighter px-2.5 py-1 text-xs text-gray-300 disabled:opacity-40"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            disabled={totalSections <= 1}
+            onClick={onRemove}
+            className="rounded-lg border border-red-500/30 px-2.5 py-1 text-xs text-red-300 disabled:opacity-40"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label className="mb-1.5 block text-sm text-gray-300">Section title</label>
+          <input
+            {...register(`sections.${index}.sectionTitle`, { required: true })}
+            placeholder="Welcome & overview"
+            className={inputClassName}
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm text-gray-300">Section type</label>
+          <select {...register(`sections.${index}.sectionType`)} className={inputClassName}>
+            {SECTION_TYPES.map((type) => (
+              <option key={type} value={type} className="bg-brand-blue">
+                {type}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="mb-1.5 block text-sm text-gray-300">
+            {isQuizSection ? 'Quiz' : 'Media file'}
+          </label>
+          <select {...register(`sections.${index}.resourceId`)} className={inputClassName}>
+            <option value="" className="bg-brand-blue">
+              {isQuizSection ? 'No quiz selected' : 'No media file selected'}
+            </option>
+            {resourceOptions.map((item) => (
+              <option key={item.id} value={item.id} className="bg-brand-blue">
+                {isQuizSection
+                  ? `${item.name} (${item.totalPoints ?? 0} pts)`
+                  : `${item.title} (${item.fileType})`}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-gray-500">
+            {resourceOptions.length === 0
+              ? isQuizSection
+                ? 'No quizzes created yet. Add quizzes under Assessment builder.'
+                : `No ${sectionType.toLowerCase()} media files uploaded yet. Add files under Media library.`
+              : isQuizSection
+                ? 'Showing quizzes from your assessment builder.'
+                : `Showing media files compatible with ${sectionType} sections.`}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-sm font-medium text-gray-300">Section prerequisites</p>
+          <button
+            type="button"
+            disabled={previousSectionOptions.length === 0}
+            onClick={() =>
+              appendPrerequisite({
+                sectionId: previousSectionOptions[0]?.value ?? 0,
+                percentageOfCompletion: 100
+              })
+            }
+            className="text-xs text-brand-gold disabled:opacity-40"
+          >
+            + Add prerequisite
+          </button>
+        </div>
+
+        {prerequisiteFields.length === 0 ? (
+          <p className="text-xs text-gray-500">No section prerequisites.</p>
+        ) : (
+          <div className="space-y-2">
+            {prerequisiteFields.map((prereqField, prereqIndex) => (
+              <div key={prereqField.id} className="flex flex-wrap items-end gap-2">
+                <div className="min-w-[10rem] flex-1">
+                  <label className="mb-1 block text-xs text-gray-400">Requires section</label>
+                  <select
+                    {...register(`sections.${index}.sectionPrerequisites.${prereqIndex}.sectionId`, {
+                      valueAsNumber: true
+                    })}
+                    className={inputClassName}
+                  >
+                    {previousSectionOptions.map((option) => (
+                      <option key={option.value} value={option.value} className="bg-brand-blue">
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="w-32">
+                  <label className="mb-1 block text-xs text-gray-400">Completion %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    {...register(
+                      `sections.${index}.sectionPrerequisites.${prereqIndex}.percentageOfCompletion`,
+                      { valueAsNumber: true }
+                    )}
+                    className={inputClassName}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removePrerequisite(prereqIndex)}
+                  className="rounded-lg border border-red-500/30 px-3 py-2.5 text-xs text-red-300"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

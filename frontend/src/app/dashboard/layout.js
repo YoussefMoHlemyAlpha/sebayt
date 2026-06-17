@@ -13,6 +13,11 @@ const navItems = [
   { label: 'Overview', href: '/dashboard' },
   { label: 'Team & Roles', href: '/dashboard/team' },
   { label: 'Courses', href: '/dashboard/courses' },
+  { label: 'Categories', href: '/dashboard/categories' },
+  { label: 'Instructors', href: '/dashboard/instructors' },
+  { label: 'Media', href: '/dashboard/media' },
+  { label: 'Quizzes', href: '/dashboard/quizzes' },
+  { label: 'Certificates', href: '/dashboard/certificates' },
   { label: 'Students', href: '/dashboard/students' },
   { label: 'Payments', href: '/dashboard/payments' },
   { label: 'Settings', href: '/dashboard/settings' }
