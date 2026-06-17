@@ -4,13 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-SEBAYT is a multi-tenant Learning Management System **builder**. The platform itself (the "builder") is what runs in this repo; the LMS instances it creates are the tenants. Every authenticated request is scoped to a single tenant via an `LMS_ID`.
+SEBAYT is a multi-tenant Learning Management System **builder** — think **"Shopify, but for LMSs."** The platform in this repo lets creators spin up their own LMS; each LMS they create is a **tenant**. Every authenticated request is scoped to a single tenant via an `LMS_ID`.
 
-Two distinct user types exist, each with its own JWT secret and middleware:
-- **Admins** — LMS staff (instructors, owners, etc.). Bearer token signed with `AUTH_TOKEN_SECRET`. Middleware: `Backend/middleware/auth.js` → sets `req.adminId`.
-- **Students** — end consumers of a single tenant. Bearer token signed with `STUDENT_TOKEN_SECRET`. Middleware: `Backend/middleware/studentAuth.js` → sets `req.studentId`, `req.lmsId`. Token payload must include `{ sub: studentMongoId, lmsId: lmsMongoId }`.
+> [!IMPORTANT]
+> **The database design is the north star.** `db_design` (a single file at repo root) is the authoritative schema spec for the whole product — it encodes most of the feature scope and requirements. **Read it before designing or building ANY feature**, and make every new business requirement *fit* the existing schema rather than inventing parallel structures. When a request seems not to fit, surface that tension explicitly instead of working around the schema silently. Treat it as the source of truth that models must conform to. See [Reference docs](#reference-docs).
 
-Do not conflate the two. The checkout, enrollment, and transaction flows are student-facing; everything under `lms-*`, roles, invitations, gateways, etc. is admin-facing.
+### The three applications (repo topology)
+
+This is a monorepo with three deployables. Know which one you are touching:
+
+| Directory | What it is | Audience |
+|---|---|---|
+| `Backend/` | The **platform API** — one Node/Express + MongoDB backend handling ALL operations for every tenant. | Both admins and students (separate auth, see below). |
+| `frontend/` | The **platform admin console** (Next.js). This is the app **LMS creators** use to build and control their LMSs (courses, payments, team, settings…). | LMS creators / admins. |
+| `client-frontend/` | The **tenant storefront** (Next.js) — the public-facing site rendered for each created LMS, where that LMS's **students** browse, enroll, and learn. **Currently an empty/planned directory** — scaffold it here when starting student-facing UI work. | End students of each tenant. |
+
+### Two user types (each with its own JWT secret + middleware)
+- **Admins** — LMS staff (creators, instructors, owners, etc.). Bearer token signed with `AUTH_TOKEN_SECRET`. Middleware: `Backend/middleware/auth.js` → sets `req.adminId`. Served by `frontend/`.
+- **Students** — end consumers of a single tenant. Bearer token signed with `STUDENT_TOKEN_SECRET`. Middleware: `Backend/middleware/studentAuth.js` → sets `req.studentId`, `req.lmsId`. Token payload must include `{ sub: studentMongoId, lmsId: lmsMongoId }`. Served by `client-frontend/`.
+
+Do not conflate the two. The checkout, enrollment, transaction, and `/api/lms/:domain/*` flows are student-facing; everything under `lms-*`, roles, invitations, gateways, etc. is admin-facing.
 
 ## Common commands
 
@@ -55,6 +68,17 @@ Layer responsibilities:
 ## Multi-tenancy
 
 Most Mongoose collections carry an `LMS_ID` field (indexed) and every admin-side query filters by it. Student requests get `lmsId` from the JWT, so no client-trust of the LMS scope is needed on student routes. **Documented gap:** the `course` model does not currently carry `LMS_ID`. Treat any cross-tenant assumption as a bug until that is fixed; do not extend the pattern further.
+
+### Tenant addressing (subdomains & custom domains)
+
+When a creator makes an LMS, they choose a **unique subdomain** off the platform's domain — that subdomain becomes their LMS's URL (e.g. `myschool.<platform-domain>`). Later they may also point a **custom domain** at the same LMS, served alongside the subdomain.
+
+Current implementation:
+- The tenant identifier is the `LMS_Domain` field on `lmsConfiguration` (a single, unique, lowercased string). There is **not yet** a separate subdomain-vs-custom-domain split in the schema — design new domain features to extend this cleanly when the time comes, and remember any change here must still fit `db_design`.
+- Student-facing endpoints are domain-scoped under `/api/lms/:domain/*` (`Backend/routes/studentPortal.js`). Resolution is an exact match on `LMS_Domain` via `resolveLmsByDomain` → `findLmsConfigurationByDomain(domain)` in `Backend/services/studentService.js` / `Backend/models/lmsConfiguration.js`.
+
+> [!NOTE]
+> **SSL / certificate provisioning (Caddy) is deliberately deferred** — do not build the Caddy/automatic-HTTPS setup yet, but design domain handling so it can be added later. **For now, use `localhost` as the platform domain and create per-tenant subdomains off it for local testing** (e.g. `myschool.localhost`). Don't hardcode a production domain or assume HTTPS in tenant-resolution code paths.
 
 ## RBAC
 
@@ -114,9 +138,12 @@ Frontend env: `NEXT_PUBLIC_API_URL` — base URL for the API client. Defaults to
 - `hasAccess` / `canAccessCourse` logic in `checkoutService.js` is marked TODO — be careful when adding new enrollment/access checks.
 - No `.cursor/rules/`, `.cursorrules`, or `.github/copilot-instructions.md` exist.
 - `frontend/README.md` is the default Next.js boilerplate and does not describe the project — do not rely on it.
+- `client-frontend/` is an **empty placeholder** — the tenant/student storefront has not been scaffolded yet. Don't assume code exists there.
+- `LMS_Domain` is a single string with no subdomain/custom-domain split yet, and SSL/Caddy provisioning is not built — see [Multi-tenancy → Tenant addressing](#tenant-addressing-subdomains--custom-domains).
 
 ## Reference docs
 
+- `db_design` — **the north star.** A single root-level file holding the authoritative schema spec for the entire product (LMS config & registration fields, roles, admins, students, transactions, content/courses/bundles/categories/instructors, assessments, certification, monetization/coupons/enrollments). It is a raw spec (pasted from the project's design document, so formatting is rough). **Read it before designing or editing any feature or model**, confirm field names and relationships against it, and make new requirements fit it. Flag — don't silently diverge from — anything that doesn't fit.
 - `PROJECT_DESIGN_INSTRUCTIONS.md` — the normative rules for the backend (MSC, REST-only, JS style). Treat as authoritative.
 - `implementation_plan.md` — design and requirements for FR-14 through FR-32 (commerce and payments). Read before touching the related services.
-- `db_design/` — schema documentation; use it to confirm field names and relationships before editing models.
+- `student-api-docs/` — endpoint documentation for the student-facing (`/api/lms/:domain/*`) portal — useful when building `client-frontend/`.
