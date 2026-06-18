@@ -10,6 +10,10 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const createError = require('http-errors');
 const { findLmsConfigurationByDomain } = require('../models/lmsConfiguration');
+const { findCategoriesByLMS } = require('../models/category');
+const { findCoursesByLMS } = require('../models/courseModel');
+const { findInstructorsByLMS } = require('../models/instructor');
+const { getDefaultWebsiteConfiguration } = require('../config/websiteDefaults');
 const {
   createStudent,
   findStudentByEmail,
@@ -78,6 +82,30 @@ const serializeStudent = (student) => ({
  */
 const getPublicLmsProfile = async (domain) => {
   const lms = await resolveLmsByDomain(domain);
+  const [categories, courses, instructors] = await Promise.all([
+    findCategoriesByLMS(lms.LMS_ID),
+    findCoursesByLMS(lms.LMS_ID),
+    findInstructorsByLMS(lms.LMS_ID)
+  ]);
+  const metadata = lms.Meta_Data || {};
+  const defaultWebsite = getDefaultWebsiteConfiguration(lms.LMS_Name);
+  const storedWebsite = metadata.website || {};
+  const website = {
+    ...defaultWebsite,
+    ...storedWebsite,
+    theme: {
+      ...defaultWebsite.theme,
+      ...(storedWebsite.theme || {})
+    },
+    content: {
+      ...defaultWebsite.content,
+      ...(storedWebsite.content || {})
+    },
+    sections:
+      Array.isArray(storedWebsite.sections) && storedWebsite.sections.length > 0
+        ? storedWebsite.sections
+        : defaultWebsite.sections
+  };
 
   return {
     lmsId: lms.LMS_ID,
@@ -85,7 +113,32 @@ const getPublicLmsProfile = async (domain) => {
     domain: lms.LMS_Domain,
     logo: lms.Logo || null,
     currency: lms.Currency || 'USD',
-    metaData: lms.Meta_Data || {}
+    metaData: {
+      ...metadata,
+      website
+    },
+    catalog: {
+      categories: categories.slice(0, 8).map((category) => ({
+        id: category._id,
+        name: category.Category_Name,
+        photo: category.Photo || ''
+      })),
+      courses: courses.slice(0, 8).map((course) => ({
+        id: course._id,
+        title: course.Title,
+        description: course.Description || '',
+        thumbnail: course.Thumbnail || '',
+        category: course.Category_ID ? course.Category_ID.Category_Name || '' : '',
+        instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
+        lessons: (course.Sections || []).length
+      })),
+      instructors: instructors.slice(0, 6).map((instructor) => ({
+        id: instructor._id,
+        name: instructor.Name,
+        photo: instructor.Photo || '',
+        description: instructor.Description || ''
+      }))
+    }
   };
 };
 

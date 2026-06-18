@@ -21,7 +21,7 @@ const navItems = [
   { label: 'Certificates', href: '/dashboard/certificates' },
   { label: 'Students', href: '/dashboard/students' },
   { label: 'Payments', href: '/dashboard/payments' },
-  { label: 'Settings', href: '/dashboard/settings' }
+  { label: 'Website Design', href: '/dashboard/settings' }
 ];
 
 function Shell({ children }) {

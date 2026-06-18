@@ -3,9 +3,16 @@ const { findAdminById, addMembership } = require('../models/admin');
 const {
   createLmsConfiguration,
   findLmsConfigurationByDomain,
-  findLmsConfigurationsByIds
+  findLmsConfigurationsByIds,
+  findLmsConfigurationById,
+  updateLmsConfigurationById
 } = require('../models/lmsConfiguration');
 const { findRoleById } = require('../models/lmsRole');
+const { requirePermission } = require('./accessService');
+const {
+  WEBSITE_SECTION_IDS,
+  getDefaultWebsiteConfiguration
+} = require('../config/websiteDefaults');
 const {
   serializeLmsWithMembership,
   normalizeSubdomain,
@@ -84,7 +91,8 @@ const createLmsForAdmin = async (adminId, lmsData) => {
     Logo: data.logo || '',
     Meta_Data: {
       academyType: data.academyType || 'online-academy',
-      createdFrom: 'dashboard'
+      createdFrom: 'dashboard',
+      website: getDefaultWebsiteConfiguration(data.name)
     },
     regestiration_settings: []
   });
@@ -95,7 +103,155 @@ const createLmsForAdmin = async (adminId, lmsData) => {
   return serializeLmsWithMembership(lms, membership, null);
 };
 
+const ALLOWED_LAYOUTS = new Set([
+  'modern-academy',
+  'course-marketplace',
+  'premium-instructor',
+  'corporate-training'
+]);
+const ALLOWED_MODES = new Set(['light', 'dark', 'auto']);
+const ALLOWED_HEADING_FONTS = new Set(['outfit', 'manrope', 'playfair']);
+const ALLOWED_BODY_FONTS = new Set(['inter', 'system', 'lora']);
+const ALLOWED_BUTTON_STYLES = new Set(['rounded', 'pill', 'square']);
+const ALLOWED_CARD_STYLES = new Set(['soft', 'outlined', 'flat']);
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+const cleanText = (value, fallback, maxLength) => {
+  const text = String(value ?? fallback ?? '').trim();
+  return text.slice(0, maxLength);
+};
+
+const normalizeWebsiteConfiguration = (payload, lmsName) => {
+  const defaults = getDefaultWebsiteConfiguration(lmsName);
+  const website = payload || {};
+  const theme = website.theme || {};
+  const content = website.content || {};
+  const requestedSections = Array.isArray(website.sections) ? website.sections : [];
+  const sectionMap = new Map(
+    requestedSections
+      .filter((section) => section && WEBSITE_SECTION_IDS.includes(section.id))
+      .map((section) => [section.id, section.enabled !== false])
+  );
+  const orderedIds = [
+    ...requestedSections.map((section) => section && section.id),
+    ...WEBSITE_SECTION_IDS
+  ].filter((id, index, ids) => WEBSITE_SECTION_IDS.includes(id) && ids.indexOf(id) === index);
+
+  return {
+    version: 1,
+    layout: ALLOWED_LAYOUTS.has(website.layout) ? website.layout : defaults.layout,
+    theme: {
+      primaryColor: HEX_COLOR.test(theme.primaryColor || '')
+        ? theme.primaryColor.toUpperCase()
+        : defaults.theme.primaryColor,
+      accentColor: HEX_COLOR.test(theme.accentColor || '')
+        ? theme.accentColor.toUpperCase()
+        : defaults.theme.accentColor,
+      backgroundMode: ALLOWED_MODES.has(theme.backgroundMode)
+        ? theme.backgroundMode
+        : defaults.theme.backgroundMode,
+      headingFont: ALLOWED_HEADING_FONTS.has(theme.headingFont)
+        ? theme.headingFont
+        : defaults.theme.headingFont,
+      bodyFont: ALLOWED_BODY_FONTS.has(theme.bodyFont)
+        ? theme.bodyFont
+        : defaults.theme.bodyFont,
+      buttonStyle: ALLOWED_BUTTON_STYLES.has(theme.buttonStyle)
+        ? theme.buttonStyle
+        : defaults.theme.buttonStyle,
+      cardStyle: ALLOWED_CARD_STYLES.has(theme.cardStyle)
+        ? theme.cardStyle
+        : defaults.theme.cardStyle
+    },
+    content: {
+      announcement: cleanText(content.announcement, defaults.content.announcement, 120),
+      heroEyebrow: cleanText(content.heroEyebrow, defaults.content.heroEyebrow, 80),
+      heroTitle: cleanText(content.heroTitle, defaults.content.heroTitle, 140),
+      heroDescription: cleanText(
+        content.heroDescription,
+        defaults.content.heroDescription,
+        360
+      ),
+      primaryCtaLabel: cleanText(
+        content.primaryCtaLabel,
+        defaults.content.primaryCtaLabel,
+        40
+      ),
+      secondaryCtaLabel: cleanText(
+        content.secondaryCtaLabel,
+        defaults.content.secondaryCtaLabel,
+        40
+      ),
+      heroImage: cleanText(content.heroImage, '', 2000),
+      favicon: cleanText(content.favicon, '', 2000),
+      benefitsTitle: cleanText(
+        content.benefitsTitle,
+        defaults.content.benefitsTitle,
+        120
+      ),
+      testimonialsTitle: cleanText(
+        content.testimonialsTitle,
+        defaults.content.testimonialsTitle,
+        120
+      ),
+      ctaTitle: cleanText(content.ctaTitle, defaults.content.ctaTitle, 120),
+      ctaDescription: cleanText(
+        content.ctaDescription,
+        defaults.content.ctaDescription,
+        240
+      )
+    },
+    sections: orderedIds.map((id) => ({
+      id,
+      enabled: sectionMap.has(id) ? sectionMap.get(id) : true
+    }))
+  };
+};
+
+const getWebsiteConfiguration = async (adminId, lmsId) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  return {
+    logo: lms.Logo || '',
+    website: normalizeWebsiteConfiguration(
+      lms.Meta_Data && lms.Meta_Data.website,
+      lms.LMS_Name
+    )
+  };
+};
+
+const updateWebsiteConfiguration = async (adminId, lmsId, payload) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  const website = normalizeWebsiteConfiguration(payload && payload.website, lms.LMS_Name);
+  const metadata = {
+    ...(lms.Meta_Data || {}),
+    website
+  };
+  const updated = await updateLmsConfigurationById(lmsId, {
+    Meta_Data: metadata,
+    Logo: cleanText(payload && payload.logo, lms.Logo || '', 2000)
+  });
+
+  return {
+    logo: updated.Logo || '',
+    website: updated.Meta_Data.website
+  };
+};
+
 module.exports = {
   listAdminLms,
-  createLmsForAdmin
+  createLmsForAdmin,
+  getWebsiteConfiguration,
+  updateWebsiteConfiguration
 };

@@ -118,6 +118,17 @@ export const createLms = async (payload) => {
   });
 };
 
+export const getWebsiteConfiguration = async (lmsId) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/website`);
+};
+
+export const updateWebsiteConfiguration = async (lmsId, payload) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/website`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+};
+
 // ----- Roles -----
 
 export const getPermissionCatalog = async () => {

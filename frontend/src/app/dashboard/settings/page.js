@@ -1,0 +1,496 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDashboard } from '../DashboardContext';
+import {
+  getWebsiteConfiguration,
+  updateWebsiteConfiguration
+} from '@/lib/api';
+import {
+  canManagePermission,
+  inputClassName
+} from '@/components/dashboard/formStyles';
+
+const sectionLabels = {
+  stats: 'Trust statistics',
+  categories: 'Course categories',
+  courses: 'Featured courses',
+  benefits: 'Learning benefits',
+  instructors: 'Instructor showcase',
+  testimonials: 'Student testimonials',
+  cta: 'Final call to action'
+};
+
+const layoutOptions = [
+  ['modern-academy', 'Modern Academy', 'Balanced and flexible'],
+  ['course-marketplace', 'Course Marketplace', 'Catalog and discovery focused'],
+  ['premium-instructor', 'Premium Instructor', 'Personal and editorial'],
+  ['corporate-training', 'Corporate Training', 'Structured and professional']
+];
+
+const fontOptions = {
+  headingFont: [
+    ['outfit', 'Outfit'],
+    ['manrope', 'Manrope'],
+    ['playfair', 'Playfair Display']
+  ],
+  bodyFont: [
+    ['inter', 'Inter'],
+    ['system', 'System Sans'],
+    ['lora', 'Lora']
+  ]
+};
+
+const getContrastColor = (hex) => {
+  const normalized = String(hex || '').replace('#', '');
+
+  if (!/^[0-9a-f]{6}$/i.test(normalized)) {
+    return '#FFFFFF';
+  }
+
+  const red = parseInt(normalized.slice(0, 2), 16);
+  const green = parseInt(normalized.slice(2, 4), 16);
+  const blue = parseInt(normalized.slice(4, 6), 16);
+  const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+
+  return luminance > 0.58 ? '#111827' : '#FFFFFF';
+};
+
+const ColorControl = ({ label, value, onChange }) => (
+  <label className="block">
+    <span className="mb-1.5 block text-sm text-gray-300">{label}</span>
+    <span className="flex items-center gap-3 rounded-lg border border-brand-blue-lighter bg-brand-blue/60 p-2">
+      <input
+        type="color"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 w-12 cursor-pointer rounded border-0 bg-transparent"
+      />
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-w-0 flex-1 bg-transparent text-sm uppercase text-white outline-none"
+        maxLength={7}
+      />
+    </span>
+  </label>
+);
+
+const SelectControl = ({ label, value, options, onChange }) => (
+  <label className="block">
+    <span className="mb-1.5 block text-sm text-gray-300">{label}</span>
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={inputClassName}
+    >
+      {options.map(([optionValue, optionLabel]) => (
+        <option key={optionValue} value={optionValue}>
+          {optionLabel}
+        </option>
+      ))}
+    </select>
+  </label>
+);
+
+const TextControl = ({ label, value, onChange, multiline = false, placeholder = '' }) => {
+  const shared = {
+    value,
+    placeholder,
+    onChange: (event) => onChange(event.target.value),
+    className: inputClassName
+  };
+
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm text-gray-300">{label}</span>
+      {multiline ? <textarea {...shared} rows={3} /> : <input {...shared} />}
+    </label>
+  );
+};
+
+const Preview = ({ lmsName, logo, website }) => {
+  const { theme, content, layout } = website;
+  const dark = theme.backgroundMode === 'dark';
+  const radius =
+    theme.cardStyle === 'flat' ? '0.25rem' : theme.cardStyle === 'outlined' ? '0.75rem' : '1.25rem';
+  const buttonRadius =
+    theme.buttonStyle === 'pill' ? '999px' : theme.buttonStyle === 'square' ? '0.2rem' : '0.65rem';
+  const headingFamily =
+    theme.headingFont === 'playfair'
+      ? 'Georgia, serif'
+      : theme.headingFont === 'manrope'
+        ? 'Arial, sans-serif'
+        : 'Outfit, sans-serif';
+  const bodyFamily = theme.bodyFont === 'lora' ? 'Georgia, serif' : 'Inter, sans-serif';
+
+  return (
+    <div
+      className="overflow-hidden border border-white/10 shadow-2xl"
+      style={{
+        background: dark ? '#0B1020' : '#F8FAFC',
+        color: dark ? '#F8FAFC' : '#111827',
+        borderRadius: radius,
+        fontFamily: bodyFamily
+      }}
+    >
+      <div
+        className="px-4 py-2 text-center text-[10px] font-semibold"
+        style={{
+          background: theme.primaryColor,
+          color: getContrastColor(theme.primaryColor)
+        }}
+      >
+        {content.announcement || 'Welcome to our academy'}
+      </div>
+      <div className="flex items-center justify-between border-b border-current/10 px-5 py-3">
+        <div className="flex items-center gap-2">
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt="" className="h-7 w-7 rounded object-cover" />
+          ) : (
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded text-xs font-bold text-white"
+              style={{ background: theme.primaryColor }}
+            >
+              {(lmsName || '?').slice(0, 1)}
+            </span>
+          )}
+          <span className="text-xs font-bold" style={{ fontFamily: headingFamily }}>
+            {lmsName}
+          </span>
+        </div>
+        <span className="text-[9px] opacity-60">Courses · Instructors · Sign in</span>
+      </div>
+      <div
+        className={`grid min-h-64 items-center gap-5 p-6 ${
+          layout === 'premium-instructor' ? 'text-center' : 'grid-cols-[1.15fr_0.85fr]'
+        }`}
+      >
+        <div>
+          <p
+            className="text-[9px] font-bold uppercase tracking-[0.18em]"
+            style={{ color: theme.primaryColor }}
+          >
+            {content.heroEyebrow}
+          </p>
+          <h3
+            className="mt-2 text-xl font-extrabold leading-tight"
+            style={{ fontFamily: headingFamily }}
+          >
+            {content.heroTitle}
+          </h3>
+          <p className="mt-2 text-[10px] leading-relaxed opacity-65">
+            {content.heroDescription}
+          </p>
+          <div className={`mt-4 flex gap-2 ${layout === 'premium-instructor' ? 'justify-center' : ''}`}>
+            <span
+              className="px-3 py-2 text-[9px] font-bold text-white"
+              style={{
+                background: theme.primaryColor,
+                borderRadius: buttonRadius,
+                color: getContrastColor(theme.primaryColor)
+              }}
+            >
+              {content.primaryCtaLabel}
+            </span>
+            <span
+              className="border px-3 py-2 text-[9px] font-bold"
+              style={{ borderColor: theme.primaryColor, borderRadius: buttonRadius }}
+            >
+              {content.secondaryCtaLabel}
+            </span>
+          </div>
+        </div>
+        {layout !== 'premium-instructor' ? (
+          <div
+            className="relative h-40 overflow-hidden"
+            style={{
+              borderRadius: radius,
+              background: `linear-gradient(135deg, ${theme.primaryColor}, ${theme.accentColor})`
+            }}
+          >
+            {content.heroImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={content.heroImage} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="absolute inset-4 rounded-xl border border-white/30 bg-white/15 p-4 text-white">
+                <p className="text-[9px] opacity-70">Featured learning path</p>
+                <p className="mt-2 text-sm font-bold">Turn curiosity into capability.</p>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-3 gap-2 px-6 pb-6">
+        {[['25+', 'Courses'], ['12', 'Instructors'], ['4.9', 'Rating']].map(([value, label]) => (
+          <div
+            key={label}
+            className="border border-current/10 p-3 text-center"
+            style={{ borderRadius: radius }}
+          >
+            <p className="text-sm font-bold" style={{ color: theme.primaryColor }}>
+              {value}
+            </p>
+            <p className="text-[8px] opacity-55">{label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default function WebsiteSettingsPage() {
+  const { currentLms, refresh } = useDashboard();
+  const lmsId = currentLms?.id;
+  const canManage = canManagePermission(currentLms, 'manage_settings');
+  const [form, setForm] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const load = useCallback(async () => {
+    if (!lmsId || !canManage) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      setForm(await getWebsiteConfiguration(lmsId));
+    } catch (loadError) {
+      setError(loadError.message || 'Could not load website settings');
+    } finally {
+      setLoading(false);
+    }
+  }, [lmsId, canManage]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(load, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [load]);
+
+  const updateRoot = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
+  const updateWebsite = (key, value) =>
+    setForm((previous) => ({
+      ...previous,
+      website: { ...previous.website, [key]: value }
+    }));
+  const updateTheme = (key, value) =>
+    setForm((previous) => ({
+      ...previous,
+      website: {
+        ...previous.website,
+        theme: { ...previous.website.theme, [key]: value }
+      }
+    }));
+  const updateContent = (key, value) =>
+    setForm((previous) => ({
+      ...previous,
+      website: {
+        ...previous.website,
+        content: { ...previous.website.content, [key]: value }
+      }
+    }));
+
+  const moveSection = (index, direction) => {
+    const nextIndex = index + direction;
+
+    if (nextIndex < 0 || nextIndex >= form.website.sections.length) {
+      return;
+    }
+
+    const sections = [...form.website.sections];
+    [sections[index], sections[nextIndex]] = [sections[nextIndex], sections[index]];
+    updateWebsite('sections', sections);
+  };
+
+  const toggleSection = (index) => {
+    const sections = form.website.sections.map((section, sectionIndex) =>
+      sectionIndex === index ? { ...section, enabled: !section.enabled } : section
+    );
+    updateWebsite('sections', sections);
+  };
+
+  const websiteUrl = useMemo(() => {
+    if (!currentLms?.domain) {
+      return '#';
+    }
+
+    const base = process.env.NEXT_PUBLIC_LMS_BASE_DOMAIN || 'localhost';
+    const port =
+      process.env.NEXT_PUBLIC_LMS_STOREFRONT_PORT ??
+      (base === 'localhost' ? '3002' : '');
+    const protocol =
+      process.env.NEXT_PUBLIC_LMS_STOREFRONT_PROTOCOL ||
+      (base === 'localhost' ? 'http' : 'https');
+    const hostname = currentLms.domain.includes('.')
+      ? currentLms.domain
+      : `${currentLms.domain}.${base}`;
+
+    return `${protocol.replace(/:$/, '')}://${hostname}${port ? `:${port}` : ''}`;
+  }, [currentLms]);
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const updated = await updateWebsiteConfiguration(lmsId, form);
+      setForm(updated);
+      setSuccess('Website design saved. Your storefront is updated.');
+      await refresh();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not save website design');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!currentLms) {
+    return <p className="text-gray-400">Select an LMS to design its website.</p>;
+  }
+
+  if (!canManage) {
+    return (
+      <div className="glass-panel rounded-2xl p-8 text-center">
+        <h2 className="font-display text-2xl font-bold text-white">Website Design</h2>
+        <p className="mt-2 text-gray-400">
+          You need the <span className="text-brand-gold">Manage settings</span> permission.
+        </p>
+      </div>
+    );
+  }
+
+  if (loading || !form) {
+    return <p className="text-gray-400">Loading website editor…</p>;
+  }
+
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-brand-blue-lighter/60 pb-6">
+        <div>
+          <p className="text-sm font-medium text-brand-gold">Storefront builder</p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold text-white md:text-4xl">
+            Website Design
+          </h1>
+          <p className="mt-2 text-gray-400">
+            Brand and arrange the public website for {currentLms.name}.
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <a href={websiteUrl} target="_blank" rel="noreferrer" className="btn-secondary px-5 py-2.5 text-sm">
+            Open website
+          </a>
+          <button onClick={save} disabled={saving} className="btn-primary px-5 py-2.5 text-sm disabled:opacity-60">
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
+      </header>
+
+      {error ? (
+        <p className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>
+      ) : null}
+      {success ? (
+        <p className="mt-5 rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300">{success}</p>
+      ) : null}
+
+      <div className="mt-7 grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,0.9fr)]">
+        <div className="space-y-6">
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Layout</h2>
+            <p className="mt-1 text-sm text-gray-400">Choose the visual emphasis of the landing page.</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {layoutOptions.map(([value, label, description]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => updateWebsite('layout', value)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    form.website.layout === value
+                      ? 'border-brand-gold bg-brand-gold/10'
+                      : 'border-brand-blue-lighter bg-brand-blue/35 hover:border-brand-gold/40'
+                  }`}
+                >
+                  <span className="block font-display font-bold text-white">{label}</span>
+                  <span className="mt-1 block text-xs text-gray-400">{description}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Brand system</h2>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <ColorControl label="Primary color" value={form.website.theme.primaryColor} onChange={(value) => updateTheme('primaryColor', value)} />
+              <ColorControl label="Accent color" value={form.website.theme.accentColor} onChange={(value) => updateTheme('accentColor', value)} />
+              <SelectControl label="Background" value={form.website.theme.backgroundMode} onChange={(value) => updateTheme('backgroundMode', value)} options={[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']]} />
+              <SelectControl label="Heading font" value={form.website.theme.headingFont} onChange={(value) => updateTheme('headingFont', value)} options={fontOptions.headingFont} />
+              <SelectControl label="Body font" value={form.website.theme.bodyFont} onChange={(value) => updateTheme('bodyFont', value)} options={fontOptions.bodyFont} />
+              <SelectControl label="Button shape" value={form.website.theme.buttonStyle} onChange={(value) => updateTheme('buttonStyle', value)} options={[['rounded', 'Rounded'], ['pill', 'Pill'], ['square', 'Square']]} />
+              <SelectControl label="Card style" value={form.website.theme.cardStyle} onChange={(value) => updateTheme('cardStyle', value)} options={[['soft', 'Soft shadow'], ['outlined', 'Outlined'], ['flat', 'Flat']]} />
+              <TextControl label="Logo URL" value={form.logo} onChange={(value) => updateRoot('logo', value)} placeholder="https://…" />
+              <TextControl label="Favicon URL" value={form.website.content.favicon} onChange={(value) => updateContent('favicon', value)} placeholder="https://…" />
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Hero content</h2>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <TextControl label="Announcement" value={form.website.content.announcement} onChange={(value) => updateContent('announcement', value)} />
+              <TextControl label="Eyebrow" value={form.website.content.heroEyebrow} onChange={(value) => updateContent('heroEyebrow', value)} />
+              <div className="sm:col-span-2">
+                <TextControl label="Headline" value={form.website.content.heroTitle} onChange={(value) => updateContent('heroTitle', value)} />
+              </div>
+              <div className="sm:col-span-2">
+                <TextControl multiline label="Description" value={form.website.content.heroDescription} onChange={(value) => updateContent('heroDescription', value)} />
+              </div>
+              <TextControl label="Primary button" value={form.website.content.primaryCtaLabel} onChange={(value) => updateContent('primaryCtaLabel', value)} />
+              <TextControl label="Secondary button" value={form.website.content.secondaryCtaLabel} onChange={(value) => updateContent('secondaryCtaLabel', value)} />
+              <div className="sm:col-span-2">
+                <TextControl label="Hero image URL" value={form.website.content.heroImage} onChange={(value) => updateContent('heroImage', value)} placeholder="https://…" />
+              </div>
+              <TextControl label="Benefits heading" value={form.website.content.benefitsTitle} onChange={(value) => updateContent('benefitsTitle', value)} />
+              <TextControl label="Testimonials heading" value={form.website.content.testimonialsTitle} onChange={(value) => updateContent('testimonialsTitle', value)} />
+              <TextControl label="Final CTA heading" value={form.website.content.ctaTitle} onChange={(value) => updateContent('ctaTitle', value)} />
+              <TextControl label="Final CTA description" value={form.website.content.ctaDescription} onChange={(value) => updateContent('ctaDescription', value)} />
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Landing sections</h2>
+            <p className="mt-1 text-sm text-gray-400">Enable sections and control their order.</p>
+            <div className="mt-5 space-y-2">
+              {form.website.sections.map((section, index) => (
+                <div key={section.id} className="flex items-center gap-3 rounded-xl border border-brand-blue-lighter/70 bg-brand-blue/40 p-3">
+                  <button type="button" onClick={() => toggleSection(index)} className={`relative h-6 w-11 rounded-full transition ${section.enabled ? 'bg-brand-gold' : 'bg-brand-blue-lighter'}`}>
+                    <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${section.enabled ? 'left-6' : 'left-1'}`} />
+                  </button>
+                  <span className="min-w-0 flex-1 font-medium text-white">{sectionLabels[section.id]}</span>
+                  <button type="button" disabled={index === 0} onClick={() => moveSection(index, -1)} className="rounded border border-brand-blue-lighter px-2 py-1 text-xs text-gray-300 disabled:opacity-30">↑</button>
+                  <button type="button" disabled={index === form.website.sections.length - 1} onClick={() => moveSection(index, 1)} className="rounded border border-brand-blue-lighter px-2 py-1 text-xs text-gray-300 disabled:opacity-30">↓</button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <aside className="sticky top-6">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="font-display font-semibold text-white">Live preview</p>
+            <span className="text-xs text-gray-500">Desktop preview</span>
+          </div>
+          <Preview lmsName={currentLms.name} logo={form.logo} website={form.website} />
+          <p className="mt-3 text-xs leading-relaxed text-gray-500">
+            The published storefront derives readable surfaces, text, borders, and hover colors from these brand choices.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}

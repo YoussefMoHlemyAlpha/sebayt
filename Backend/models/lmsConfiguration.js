@@ -114,10 +114,19 @@ const findLmsConfigurationById = async (lmsId) => {
   return LmsConfiguration.findOne({ LMS_ID: lmsId });
 };
 
+const updateLmsConfigurationById = async (lmsId, data) => {
+  return LmsConfiguration.findOneAndUpdate(
+    { LMS_ID: lmsId },
+    data,
+    { new: true, runValidators: true }
+  );
+};
+
 module.exports = {
   LmsConfiguration,
   createLmsConfiguration,
   findLmsConfigurationByDomain,
   findLmsConfigurationsByIds,
-  findLmsConfigurationById
+  findLmsConfigurationById,
+  updateLmsConfigurationById
 };
