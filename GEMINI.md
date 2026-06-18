@@ -49,8 +49,11 @@ Navigate to the `Backend` directory:
 cd Backend
 npm start            # Starts the Express server (connects to MongoDB, listens on PORT 3001)
 node tests/checkout.test.js   # Run the test suite
-node seedGateways.js          # Seed PaymentGateway docs
+npm run seed         # Run prerequisite seeders (idempotent) — see seeders/
+npm run db:reset     # Drop the database, then re-seed (fresh start)
 ```
+
+Seeders live in `Backend/seeders/` (`index.js` is the ordered runner; `*.seeder.js` modules export idempotent seed functions). The PaymentGateway catalog is a prerequisite seeder.
 
 ### Frontend
 Navigate to the `frontend` directory:

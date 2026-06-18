@@ -16,12 +16,28 @@ const BCRYPT_ROUNDS = 10;
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 
-const normalizeDomain = (domain) => {
-  return String(domain || '')
+// Subdomain labels that may not be claimed by tenants (reserved for the
+// platform itself / common infra hosts).
+const RESERVED_SUBDOMAINS = new Set([
+  'www', 'api', 'admin', 'app', 'dashboard', 'mail', 'static', 'assets', 'cdn'
+]);
+
+// When an LMS is created the creator only provides the subdomain *label*
+// (e.g. "academy"); the platform base domain (e.g. ".localhost") is appended
+// for display by the frontend. The stored `LMS_Domain` is just this label, so
+// the tenant resolves identically across environments (academy.localhost,
+// academy.sebayt.com, …). This reduces any input to a clean, single label.
+const normalizeSubdomain = (value) => {
+  return String(value || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '');
+    .split('/')[0]          // drop any path
+    .split('.')[0]          // keep only the first label (the subdomain)
+    .replace(/[\s_]+/g, '-') // spaces/underscores → hyphen
+    .replace(/[^a-z0-9-]/g, '') // strip invalid chars
+    .replace(/-+/g, '-')     // collapse repeated hyphens
+    .replace(/^-+|-+$/g, ''); // trim leading/trailing hyphens
 };
 
 // Standardize a phone number to E.164 (e.g. +201001234567). Returns '' for an
@@ -186,6 +202,7 @@ const getAdminSession = async (token) => {
 
 module.exports = {
   signupAdminAccount,
+  RESERVED_SUBDOMAINS,
   signinAdmin,
   getAdminSession,
   verifyToken,
@@ -193,6 +210,6 @@ module.exports = {
   serializeLms,
   serializeLmsWithMembership,
   normalizeEmail,
-  normalizeDomain,
+  normalizeSubdomain,
   normalizePhone
 };

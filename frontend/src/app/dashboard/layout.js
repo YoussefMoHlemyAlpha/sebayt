@@ -8,6 +8,7 @@ import { DashboardProvider, useDashboard } from './DashboardContext';
 import LmsSwitcher from '@/components/dashboard/LmsSwitcher';
 import NotificationBell from '@/components/dashboard/NotificationBell';
 import EmptyWorkspace from '@/components/dashboard/EmptyWorkspace';
+import ViewLmsWebsiteButton from '@/components/dashboard/ViewLmsWebsiteButton';
 
 const navItems = [
   { label: 'Overview', href: '/dashboard' },
@@ -139,7 +140,7 @@ function Shell({ children }) {
 
           {/* Top bar with notifications */}
           <div className="relative z-10 flex items-center justify-between gap-4 border-b border-brand-blue-lighter/60 px-5 py-4 sm:px-8 lg:px-10">
-            <p className="truncate text-sm text-gray-400">
+            <p className="min-w-0 truncate text-sm text-gray-400">
               {currentLms ? (
                 <>
                   <span className="text-gray-500">Workspace · </span>
@@ -150,6 +151,7 @@ function Shell({ children }) {
               )}
             </p>
             <div className="flex items-center gap-3">
+              <ViewLmsWebsiteButton />
               <NotificationBell />
               <div className="hidden text-right sm:block">
                 <p className="font-display text-sm font-semibold text-white">{session.admin.name}</p>

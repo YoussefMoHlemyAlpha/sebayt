@@ -6,7 +6,11 @@ const {
   findLmsConfigurationsByIds
 } = require('../models/lmsConfiguration');
 const { findRoleById } = require('../models/lmsRole');
-const { serializeLmsWithMembership, normalizeDomain } = require('./adminService');
+const {
+  serializeLmsWithMembership,
+  normalizeSubdomain,
+  RESERVED_SUBDOMAINS
+} = require('./adminService');
 
 // Returns every LMS the admin has a membership in, each augmented with the
 // admin's account type, role, and effective permissions. Source of truth for
@@ -54,14 +58,23 @@ const createLmsForAdmin = async (adminId, lmsData) => {
   const data = lmsData || {};
 
   if (!data.name || !data.domain) {
-    throw createError(400, 'LMS name and domain are required');
+    throw createError(400, 'LMS name and subdomain are required');
   }
 
-  const domain = normalizeDomain(data.domain);
+  const domain = normalizeSubdomain(data.domain);
+
+  if (domain.length < 3) {
+    throw createError(400, 'Subdomain must be at least 3 characters (letters, numbers, hyphens)');
+  }
+
+  if (RESERVED_SUBDOMAINS.has(domain)) {
+    throw createError(409, 'This subdomain is reserved, please choose another');
+  }
+
   const existingLms = await findLmsConfigurationByDomain(domain);
 
   if (existingLms) {
-    throw createError(409, 'This LMS domain is already reserved');
+    throw createError(409, 'This subdomain is already taken');
   }
 
   const lms = await createLmsConfiguration({

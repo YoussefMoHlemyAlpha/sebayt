@@ -33,10 +33,13 @@ Do not conflate the two. The checkout, enrollment, transaction, and `/api/lms/:d
 cd Backend
 npm start            # node ./bin/www — connects MongoDB then listens on PORT (default 3001)
 node tests/checkout.test.js   # run the only test suite (Node's built-in assert)
-node seedGateways.js          # one-off: seed PaymentGateway docs (e.g. Stripe) into MongoDB
+npm run seed         # run prerequisite seeders (idempotent) — see seeders/
+npm run db:reset     # DROP the whole database, then re-seed (fresh start)
 ```
 
 There is no `dev`, `lint`, or `test` script in `Backend/package.json` — the project deliberately keeps the backend minimal. Add scripts there if you introduce tooling.
+
+**Seeders** live in `Backend/seeders/`. `seeders/index.js` is the ordered runner (pass `--flush` to drop the DB first); add new prerequisite seeders to its `seeders` array. Each seeder is a `*.seeder.js` module exporting an idempotent seed function (e.g. `paymentGateways.seeder.js`). The PaymentGateway catalog is a prerequisite — seed it before configuring any tenant gateway.
 
 ### Frontend (Next.js 16, App Router)
 
@@ -127,7 +130,9 @@ Backend `.env` keys in use:
 - `CREDENTIAL_ENCRYPTION_KEY` — 32-byte AES-256 key for gateway credentials.
 - `PAYMENT_SANDBOX_MODE` — toggles sandbox vs live behavior in gateway adapters.
 
-Frontend env: `NEXT_PUBLIC_API_URL` — base URL for the API client. Defaults to `http://localhost:3001/api`.
+Frontend env:
+- `NEXT_PUBLIC_API_URL` — base URL for the API client. Defaults to `http://localhost:3001/api`.
+- `NEXT_PUBLIC_LMS_BASE_DOMAIN` — the platform base domain tenant subdomains hang off (admin console). Defaults to `localhost`. In the LMS-creation wizard the creator types only the subdomain **label**; this is shown as the `.{base}` suffix and the label alone is stored as `LMS_Domain`. The `client-frontend` storefront uses the same variable to split the request host into a tenant.
 
 ## Known gaps and quirks (do not paper over)
 

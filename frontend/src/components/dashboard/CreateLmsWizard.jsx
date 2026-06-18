@@ -8,13 +8,22 @@ const currencies = ['USD', 'EGP', 'EUR', 'GBP', 'SAR', 'AED'];
 
 const steps = ['Identity', 'Localization', 'Review'];
 
-const slugifyDomain = (value) =>
+// Base domain the tenant subdomains hang off. Configured per environment;
+// "localhost" for local development. The creator only types the subdomain
+// label — this suffix is shown for context and never stored.
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_LMS_BASE_DOMAIN || 'localhost';
+
+// Reduce any input to a clean subdomain label (no dots / scheme / spaces).
+const slugifySubdomain = (value) =>
   value
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9.-]/g, '');
+    .split('.')[0]
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+/, '');
 
 export default function CreateLmsWizard({ onClose, onCreated }) {
   const [step, setStep] = useState(0);
@@ -35,13 +44,13 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
     setForm((previous) => ({
       ...previous,
       name: value,
-      domain: domainEdited ? previous.domain : slugifyDomain(value ? `${value}.sebayt.com` : '')
+      domain: domainEdited ? previous.domain : slugifySubdomain(value)
     }));
   };
 
   const stepValid = useMemo(() => {
     if (step === 0) {
-      return form.name.trim().length > 1 && form.domain.trim().length > 3;
+      return form.name.trim().length > 1 && form.domain.trim().length >= 3;
     }
     return true;
   }, [step, form]);
@@ -128,16 +137,28 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
                     />
                   </label>
                   <label className="block space-y-1.5">
-                    <span className="text-sm font-medium text-gray-300">Domain</span>
-                    <input
-                      value={form.domain}
-                      onChange={(event) => {
-                        setDomainEdited(true);
-                        update('domain', slugifyDomain(event.target.value));
-                      }}
-                      placeholder="academy.sebayt.com"
-                      className="w-full rounded-lg border border-brand-blue-lighter bg-brand-blue/60 px-4 py-2.5 text-white placeholder-gray-500 outline-none focus:border-brand-gold/60"
-                    />
+                    <span className="text-sm font-medium text-gray-300">Subdomain</span>
+                    <div className="flex items-stretch overflow-hidden rounded-lg border border-brand-blue-lighter bg-brand-blue/60 focus-within:border-brand-gold/60">
+                      <input
+                        value={form.domain}
+                        onChange={(event) => {
+                          setDomainEdited(true);
+                          update('domain', slugifySubdomain(event.target.value));
+                        }}
+                        placeholder="academy"
+                        aria-label="Subdomain"
+                        className="min-w-0 flex-1 bg-transparent px-4 py-2.5 text-white placeholder-gray-500 outline-none"
+                      />
+                      <span className="flex shrink-0 select-none items-center border-l border-brand-blue-lighter bg-brand-blue-light/60 px-3 font-mono text-sm text-brand-gold">
+                        .{BASE_DOMAIN}
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-500">
+                      Your LMS will be available at{' '}
+                      <span className="font-mono text-gray-400">
+                        {form.domain || 'your-academy'}.{BASE_DOMAIN}
+                      </span>
+                    </span>
                   </label>
                   <label className="block space-y-1.5">
                     <span className="text-sm font-medium text-gray-300">Academy type</span>
@@ -189,7 +210,7 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
                 <div className="space-y-3">
                   {[
                     ['Academy name', form.name],
-                    ['Domain', form.domain],
+                    ['Address', form.domain ? `${form.domain}.${BASE_DOMAIN}` : ''],
                     ['Type', form.academyType],
                     ['Currency', form.currency]
                   ].map(([label, value]) => (
@@ -242,7 +263,7 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
                 )}
                 <div className="min-w-0">
                   <p className="truncate font-display font-bold text-white">{form.name || 'Your Academy'}</p>
-                  <p className="truncate text-xs text-gray-500">{form.domain || 'academy.sebayt.com'}</p>
+                  <p className="truncate text-xs text-gray-500">{form.domain || 'academy'}.{BASE_DOMAIN}</p>
                 </div>
               </div>
 

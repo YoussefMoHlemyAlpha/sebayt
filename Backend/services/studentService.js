@@ -69,6 +69,26 @@ const serializeStudent = (student) => ({
   updatedAt: student.updatedAt
 });
 
+// ── GET /api/lms/:domain  (public LMS profile) ──
+
+/**
+ * Return the public-safe profile of an LMS, resolved by its domain.
+ * Used by the tenant storefront (client-frontend) to render branding and
+ * basic info without authentication. Never expose secrets or internal config.
+ */
+const getPublicLmsProfile = async (domain) => {
+  const lms = await resolveLmsByDomain(domain);
+
+  return {
+    lmsId: lms.LMS_ID,
+    name: lms.LMS_Name,
+    domain: lms.LMS_Domain,
+    logo: lms.Logo || null,
+    currency: lms.Currency || 'USD',
+    metaData: lms.Meta_Data || {}
+  };
+};
+
 // ── §8.10.1.1  GET /api/lms/:domain/registration-fields ──
 
 /**
@@ -301,6 +321,7 @@ const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
 
 module.exports = {
   resolveLmsByDomain,
+  getPublicLmsProfile,
   getRegistrationFields,
   registerStudent,
   loginStudent,

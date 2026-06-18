@@ -13,6 +13,7 @@ const { requireAuth } = require('../middleware/auth');
 
 // Student Account services
 const {
+  getPublicLmsProfile,
   getRegistrationFields,
   registerStudent,
   loginStudent,
@@ -38,6 +39,17 @@ const { resolveLmsByDomain } = require('../services/studentService');
 // ────────────────────────────────────────────
 // §8.10.1 — Student Account
 // ────────────────────────────────────────────
+
+// GET /api/lms/:domain  — public LMS profile (no auth)
+router.get('/', async (req, res, next) => {
+  try {
+    const data = await getPublicLmsProfile(req.params.domain);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/lms/:domain/registration-fields
 router.get('/registration-fields', async (req, res, next) => {

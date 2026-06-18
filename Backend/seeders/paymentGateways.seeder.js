@@ -1,8 +1,14 @@
-require('dotenv').config();
-const mongoose = require('mongoose');
-const { PaymentGateway } = require('./models/paymentGateway');
+/**
+ * Seeds the system-level PaymentGateway catalog (provider definitions).
+ *
+ * These are platform-wide records (not per-tenant) and MUST exist before any
+ * LMS can configure a gateway, so this is a prerequisite seeder. Idempotent:
+ * upserts by `Name`, safe to run repeatedly.
+ */
 
-const seedData = [
+const { PaymentGateway } = require('../models/paymentGateway');
+
+const gateways = [
   {
     Name: 'Stripe',
     Logo: 'https://upload.wikimedia.org/wikipedia/commons/b/ba/Stripe_Logo%2C_revised_2016.svg',
@@ -32,25 +38,17 @@ const seedData = [
   }
 ];
 
-const MONGO_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sebayt';
+const seedPaymentGateways = async () => {
+  for (const gateway of gateways) {
+    await PaymentGateway.findOneAndUpdate(
+      { Name: gateway.Name },
+      { $set: gateway },
+      { upsert: true, new: true }
+    );
+    console.log(`  - upserted gateway: ${gateway.Name}`);
+  }
 
-mongoose.connect(MONGO_URI)
-  .then(async () => {
-    console.log(`Connected to MongoDB at ${MONGO_URI}.`);
-    
-    for (const gateway of seedData) {
-      await PaymentGateway.findOneAndUpdate(
-        { Name: gateway.Name },
-        { $set: gateway },
-        { upsert: true, new: true }
-      );
-      console.log(`- Upserted ${gateway.Name}`);
-    }
-    
-    console.log('✅ Payment Gateways seeded successfully!');
-    process.exit(0);
-  })
-  .catch((err) => {
-    console.error('Error connecting to MongoDB:', err);
-    process.exit(1);
-  });
+  return gateways.length;
+};
+
+module.exports = { seedPaymentGateways, gateways };
