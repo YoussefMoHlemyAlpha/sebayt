@@ -37,9 +37,14 @@ Each LMS picks a **unique subdomain** off the platform domain (e.g. `myschool.<p
 - **Structure:**
   - Marketing/landing pages at the root (`/`, `/login`, etc.).
   - Authenticated admin app under `app/dashboard/`.
-- **`client-frontend/`** (the tenant/student storefront) is a separate, **not-yet-scaffolded** Next.js app — don't assume code exists there.
+- **`client-frontend/`** (the tenant/student storefront) is a separate Next.js app, scaffolded and host-routed per tenant.
 - **API Calls:** All backend requests MUST go through the `request` / `authedRequest` helpers in `src/lib/api.js`. Do not call `fetch` directly from components.
 - **Session Management:** Stored in `localStorage`. Use the helpers defined in `src/lib/api.js` (e.g., `readSession`, `saveSession`) instead of touching `localStorage` directly.
+
+### Client-frontend theming is admin-controlled (MANDATORY)
+The `client-frontend/` storefront's entire look is controlled by **LMS Admins** via a per-tenant website config (theme/content/sections) in `lmsConfiguration.Meta_Data.website` (edited at `frontend/.../dashboard/settings/`, defaulted in `Backend/config/websiteDefaults.js`, served as `lms.metaData.website`). It is applied as `--site-*` CSS tokens on `.website-shell` and consumed by `.site-*` classes in `client-frontend/src/app/globals.css`.
+
+**Every component/edit in `client-frontend/` MUST conform to this theme — never generate a component that doesn't.** Render inside `.website-shell`; style only via `.site-*` classes or new classes that read the `--site-*` tokens; **never hardcode** colors/fonts/radii/shadows or otherwise bypass the tokens. Pull copy, branding, and section visibility from the admin config (`website.content`/`website.sections`), not fixed values. New sections go through the section system (`WEBSITE_SECTION_IDS` + `sectionComponents` + `sections[].enabled` + `website.content`). If a needed style isn't in the theme, extend the theme system (defaults + admin editor) first. See `CLAUDE.md` for the full rule.
 
 ## Building and Running
 

@@ -33,6 +33,12 @@ JSON only, envelope `{ success, message, data? }`. JS style: `const` by default,
 - Backend: `cd Backend && npm start` (connects MongoDB, listens on `PORT`, default 3001). Tests run directly, e.g. `node Backend/tests/checkout.test.js`. No `lint`/`test` npm scripts.
 - Frontend: `cd frontend && npm run dev | build | start | lint`.
 
+## Client-frontend theming is admin-controlled (MANDATORY)
+
+The `client-frontend/` storefront's entire look is controlled by **LMS Admins**, via a per-tenant website config (theme/content/sections) in `lmsConfiguration.Meta_Data.website` (edited at `frontend/.../dashboard/settings/`, defaulted in `Backend/config/websiteDefaults.js`, served as `lms.metaData.website`). It is applied as `--site-*` CSS tokens on `.website-shell` and consumed by `.site-*` classes in `client-frontend/src/app/globals.css`.
+
+**Every component/edit in `client-frontend/` MUST conform to this theme — never generate a component that doesn't.** Render inside `.website-shell`; style only via `.site-*` classes or new classes that read the `--site-*` tokens; **never hardcode** colors/fonts/radii/shadows or bypass the tokens. Pull copy, branding, and section visibility from the admin config — don't invent fixed values. New sections go through the section system (`WEBSITE_SECTION_IDS` + `sectionComponents` + `sections[].enabled` + `website.content`). If a style needs something the theme lacks, extend the theme system (defaults + admin editor) first — don't bake it into the component. See `CLAUDE.md` for the full rule.
+
 ## Before you build
 1. Read `db_design` and confirm field names/relationships.
 2. Identify which of the three apps you're touching and which user type it serves.

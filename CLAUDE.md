@@ -109,6 +109,19 @@ The single API client is `frontend/src/lib/api.js`. All backend calls go through
 
 API functions in `api.js` are grouped by feature (auth, session, roles, invitations, notifications, payment gateways, monetization plans, coupons, transactions, enrollments, extension requests). Add new endpoints there; do not scatter API calls into components.
 
+## Client-frontend storefront theming (admin-controlled) — MANDATORY
+
+The `client-frontend/` storefront's **entire appearance is controlled by LMS Admins**, not by the developer. Each tenant has a website configuration (theme + content + sections) stored in `lmsConfiguration.Meta_Data.website`, edited from the admin console (`frontend/src/app/dashboard/settings/`), defaulted in `Backend/config/websiteDefaults.js`, and served to the storefront (defaults merged) by `getPublicLmsProfile` as `lms.metaData.website`. The page applies it via `getThemeStyle(theme)` → `--site-*` CSS custom properties on the `.website-shell` root, and all visuals are `.site-*` classes in `client-frontend/src/app/globals.css` that read those tokens.
+
+**Every component or edit in `client-frontend/` MUST follow the admin-controlled theme. Do not generate any component that does not conform to it.** Concretely:
+
+- Render inside the themed shell (`.website-shell`, which exposes the `--site-*` tokens). Style only with the existing `.site-*` classes, or add new classes in `globals.css` that consume the tokens: `--site-primary`, `--site-primary-hover`, `--site-primary-soft`, `--site-accent`, `--site-on-primary`/`--site-on-accent`, `--site-surface`, `--site-surface-muted`, `--site-page`, `--site-text`, `--site-text-muted`, `--site-border`, `--site-button-radius`, `--site-card-radius`, `--site-card-shadow`, `--site-heading-font`, `--site-body-font`.
+- **Never hardcode** brand colors, fonts, radii, or shadows (no fixed hex/rgb, no inline font families, no Tailwind color/utility that bypasses the tokens). If a style can't be expressed through the tokens, extend the theme system (add the option to `websiteDefaults.js` + the admin editor + `getThemeStyle`) — don't bake it into the component.
+- Respect `theme.backgroundMode` (light/dark/auto), `buttonStyle`, `cardStyle`, and heading/body fonts — they flow through the tokens automatically; don't override them per component.
+- Take all copy, branding (logo/favicon/hero), and section visibility from the admin config (`website.content`, `website.sections`) and the LMS profile — never invent fixed text/branding that bypasses admin control.
+- New page sections must be wired through the section system: add an `id` to `WEBSITE_SECTION_IDS`, register it in the `sectionComponents` map, gate it on `sections[].enabled`, and read its text from `website.content` (extending `websiteDefaults.js` + the admin editor for any new fields) so admins can toggle and edit it.
+- The only non-tenant surfaces exempt from the shell are status/utility pages (`.status-page`); everything a visitor sees for a tenant goes through the themed shell.
+
 ## Code style
 
 From `PROJECT_DESIGN_INSTRUCTIONS.md`:
