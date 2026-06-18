@@ -21,7 +21,12 @@ const studentSchema = new Schema(
     additional_fields: [additionalFieldSchema],
     phone_number: String,
     email: String,
-    password: String
+    password: String,
+    status: {
+      type: String,
+      enum: ['active', 'suspended'],
+      default: 'active'
+    }
   },
   { timestamps: true }
 );
@@ -59,8 +64,25 @@ const findStudentById = async (id) => {
   return Student.findById(id);
 };
 
+// Admin-side listing for a tenant, newest first, with optional text search
+// across name / email / phone.
+const findStudentsByLMS = async (lmsId, { search } = {}) => {
+  const query = { LMS_ID: lmsId };
+
+  if (search) {
+    const term = new RegExp(String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    query.$or = [{ name: term }, { email: term }, { phone_number: term }];
+  }
+
+  return Student.find(query).sort({ createdAt: -1 });
+};
+
 const updateStudent = async (id, updates) => {
   return Student.findByIdAndUpdate(id, { $set: updates }, { new: true });
+};
+
+const deleteStudentById = async (id) => {
+  return Student.findByIdAndDelete(id);
 };
 
 module.exports = {
@@ -70,5 +92,7 @@ module.exports = {
   findStudentByPhone,
   findStudentByEmailOrPhone,
   findStudentById,
-  updateStudent
+  findStudentsByLMS,
+  updateStudent,
+  deleteStudentById
 };

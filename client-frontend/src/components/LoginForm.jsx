@@ -1,0 +1,69 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { loginStudent } from '@/lib/api';
+import { saveStudentSession } from '@/lib/session';
+
+export default function LoginForm({ tenant }) {
+  const router = useRouter();
+  const [form, setForm] = useState({ identifier: '', password: '' });
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+
+    try {
+      const data = await loginStudent(tenant, {
+        email: form.identifier,
+        password: form.password
+      });
+      saveStudentSession(data.token, data.student);
+      router.push('/');
+    } catch (loginError) {
+      setError(loginError.message || 'Could not sign you in');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="site-form" onSubmit={handleSubmit} noValidate>
+      {error ? <p className="site-form-error">{error}</p> : null}
+
+      <div className="site-field">
+        <label className="site-label" htmlFor="li-id">Email or phone</label>
+        <input
+          id="li-id"
+          className="site-input"
+          value={form.identifier}
+          onChange={(event) => setForm((prev) => ({ ...prev, identifier: event.target.value }))}
+          autoComplete="username"
+        />
+      </div>
+
+      <div className="site-field">
+        <label className="site-label" htmlFor="li-password">Password</label>
+        <input
+          id="li-password"
+          type="password"
+          className="site-input"
+          value={form.password}
+          onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+          autoComplete="current-password"
+        />
+      </div>
+
+      <button
+        type="submit"
+        className="site-button site-button-primary site-button-block"
+        disabled={submitting}
+      >
+        {submitting ? 'Signing in…' : 'Sign in'}
+      </button>
+    </form>
+  );
+}

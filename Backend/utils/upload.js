@@ -83,7 +83,54 @@ const handleUpload = (req, res, next) => {
   });
 };
 
+// Constrained uploader for the PUBLIC student registration form. Because this
+// is reachable without authentication, it is intentionally narrower than the
+// admin uploader: images + PDF only, with a smaller hard cap. Per-field rules
+// (maxFileSize / AllowedFileTypes) are still enforced again at register time.
+const STUDENT_UPLOAD_MAX_BYTES = 25 * 1024 * 1024; // 25 MB
+const STUDENT_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp'
+];
+
+const studentUpload = multer({
+  storage,
+  fileFilter: (_req, file, callback) => {
+    if (STUDENT_ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+      callback(null, true);
+      return;
+    }
+
+    callback(createError(400, 'Only images and PDF files are allowed'));
+  },
+  limits: { fileSize: STUDENT_UPLOAD_MAX_BYTES }
+});
+
+const uploadStudentSingleFile = studentUpload.single('file');
+
+const handleStudentUpload = (req, res, next) => {
+  uploadStudentSingleFile(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        return next(createError(400, 'File exceeds the 25 MB limit'));
+      }
+
+      return next(createError(400, error.message));
+    }
+
+    if (error) {
+      return next(error);
+    }
+
+    return next();
+  });
+};
+
 module.exports = {
   UPLOADS_DIR,
-  handleUpload
+  handleUpload,
+  handleStudentUpload
 };

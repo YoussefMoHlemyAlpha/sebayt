@@ -1012,3 +1012,235 @@ a {
     grid-column: 1 / -1;
   }
 }
+
+/* ============================================================
+   Auth / forms (student signup, login) — admin-themed.
+   Visuals derive only from --site-* tokens; red/green here are
+   semantic status colors, not brand colors.
+   ============================================================ */
+
+.site-auth {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100vh;
+  padding: clamp(1.5rem, 5vw, 4rem) 1.25rem;
+  background: var(--site-page);
+  color: var(--site-text);
+  font-family: var(--site-body-font);
+}
+
+.site-auth-shell {
+  width: 100%;
+  max-width: 33rem;
+}
+
+.site-auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1.5rem;
+  color: var(--site-text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.site-auth-card {
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-card-radius);
+  background: var(--site-surface);
+  box-shadow: var(--site-card-shadow);
+}
+
+.site-auth-head {
+  margin-bottom: 1.75rem;
+  text-align: center;
+}
+
+.site-auth-head .site-logo {
+  justify-content: center;
+  margin-bottom: 1.1rem;
+}
+
+.site-auth-head h1 {
+  margin: 0;
+  font-family: var(--site-heading-font);
+  font-size: clamp(1.6rem, 3.2vw, 2.1rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+
+.site-auth-head p {
+  margin: 0.5rem 0 0;
+  color: var(--site-text-muted);
+  font-size: 0.92rem;
+}
+
+.site-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.site-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.site-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--site-text);
+}
+
+.site-label .site-required {
+  margin-left: 0.2rem;
+  color: var(--site-accent);
+}
+
+.site-input,
+.site-textarea,
+.site-select {
+  width: 100%;
+  padding: 0.72rem 0.9rem;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-button-radius);
+  background: var(--site-page);
+  color: var(--site-text);
+  font-family: inherit;
+  font-size: 0.92rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.site-textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.site-input::placeholder,
+.site-textarea::placeholder {
+  color: var(--site-text-muted);
+  opacity: 0.7;
+}
+
+.site-input:focus,
+.site-textarea:focus,
+.site-select:focus {
+  outline: none;
+  border-color: var(--site-primary);
+  box-shadow: 0 0 0 3px rgba(var(--site-primary-rgb), 0.18);
+}
+
+.site-input[aria-invalid='true'],
+.site-textarea[aria-invalid='true'],
+.site-select[aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
+.site-help {
+  font-size: 0.76rem;
+  color: var(--site-text-muted);
+}
+
+.site-field-error {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.site-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.site-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--site-text);
+  cursor: pointer;
+}
+
+.site-checkbox input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--site-primary);
+}
+
+.site-file input[type='file'] {
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--site-text-muted);
+}
+
+.site-file input[type='file']::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: var(--site-button-radius);
+  background: var(--site-primary);
+  color: var(--site-on-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.site-file-list {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--site-text-muted);
+}
+
+.site-button-block {
+  width: 100%;
+  margin-top: 0.4rem;
+}
+
+.site-form-error,
+.site-form-success {
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--site-button-radius);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.site-form-error {
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+}
+
+.site-form-success {
+  border: 1px solid rgba(22, 163, 74, 0.3);
+  background: rgba(22, 163, 74, 0.08);
+  color: #16a34a;
+}
+
+.site-auth-alt {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--site-text-muted);
+}
+
+.site-auth-alt a {
+  color: var(--site-primary);
+  font-weight: 700;
+}
+
+.site-form-section-label {
+  margin: 0.3rem 0 -0.2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--site-border);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--site-text-muted);
+}

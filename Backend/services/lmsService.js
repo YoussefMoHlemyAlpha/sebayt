@@ -249,9 +249,103 @@ const updateWebsiteConfiguration = async (adminId, lmsId, payload) => {
   };
 };
 
+// ── Registration settings (the dynamic student sign-up form definition) ──
+
+const ALLOWED_FIELD_TYPES = new Set(['text', 'number', 'checkbox', 'fileupload']);
+
+const slugifyKey = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+// Sanitize and validate the admin-provided registration field definitions so
+// they match the shape the validator and storefront expect. Throws 400 on
+// structural problems (bad type, missing/duplicate unique_key).
+const normalizeRegistrationSettings = (rawFields) => {
+  const fields = Array.isArray(rawFields) ? rawFields : [];
+  const seenKeys = new Set();
+
+  return fields.map((field, index) => {
+    const fieldType = String((field && field.field_type) || '').toLowerCase();
+
+    if (!ALLOWED_FIELD_TYPES.has(fieldType)) {
+      throw createError(400, `Field ${index + 1}: unsupported field type "${fieldType}"`);
+    }
+
+    const fieldName = String((field && field.field_name) || '').trim();
+
+    if (!fieldName) {
+      throw createError(400, `Field ${index + 1}: a field name is required`);
+    }
+
+    const uniqueKey = slugifyKey((field && field.unique_key) || fieldName);
+
+    if (!uniqueKey) {
+      throw createError(400, `Field "${fieldName}": a valid unique key is required`);
+    }
+
+    if (seenKeys.has(uniqueKey)) {
+      throw createError(400, `Duplicate field key "${uniqueKey}" — keys must be unique`);
+    }
+    seenKeys.add(uniqueKey);
+
+    const multiFields = Array.isArray(field && field.multi_fields)
+      ? field.multi_fields.map((option) => String(option || '').trim()).filter(Boolean)
+      : [];
+
+    if (fieldType === 'checkbox' && multiFields.length === 0) {
+      throw createError(400, `Field "${fieldName}": checkbox fields need at least one option`);
+    }
+
+    return {
+      field_name: fieldName,
+      field_type: fieldType,
+      multi_fields: multiFields,
+      Required: Boolean(field && field.Required),
+      Active: field && field.Active !== undefined ? Boolean(field.Active) : true,
+      Description: String((field && field.Description) || '').trim().slice(0, 280),
+      unique_key: uniqueKey,
+      validation: (field && field.validation && typeof field.validation === 'object')
+        ? field.validation
+        : {}
+    };
+  });
+};
+
+const getRegistrationSettings = async (adminId, lmsId) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  return { fields: lms.regestiration_settings || [] };
+};
+
+const updateRegistrationSettings = async (adminId, lmsId, payload) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  const fields = normalizeRegistrationSettings(payload && payload.fields);
+  const updated = await updateLmsConfigurationById(lmsId, {
+    regestiration_settings: fields
+  });
+
+  return { fields: updated.regestiration_settings || [] };
+};
+
 module.exports = {
   listAdminLms,
   createLmsForAdmin,
   getWebsiteConfiguration,
-  updateWebsiteConfiguration
+  updateWebsiteConfiguration,
+  getRegistrationSettings,
+  updateRegistrationSettings
 };

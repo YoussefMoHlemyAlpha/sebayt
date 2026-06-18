@@ -64,6 +64,7 @@ const serializeStudent = (student) => ({
   name: student.name,
   email: student.email,
   phoneNumber: student.phone_number,
+  status: student.status || 'active',
   additionalFields: (student.additional_fields || []).map((f) => ({
     uniqueKey: f.unique_key,
     value: f.Value,
@@ -276,6 +277,10 @@ const loginStudent = async (domain, payload) => {
   const passwordMatch = await bcrypt.compare(password, student.password);
   if (!passwordMatch) {
     throw createError(401, 'Invalid credentials');
+  }
+
+  if (student.status === 'suspended') {
+    throw createError(403, 'This account has been suspended. Please contact support.');
   }
 
   return {

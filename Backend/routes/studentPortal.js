@@ -7,6 +7,7 @@
  */
 
 const express = require('express');
+const createError = require('http-errors');
 const router = express.Router({ mergeParams: true }); // mergeParams to access :domain
 const { requireStudentAuth } = require('../middleware/studentAuth');
 const { requireAuth } = require('../middleware/auth');
@@ -35,6 +36,7 @@ const {
 } = require('../services/extensionRequestService');
 
 const { resolveLmsByDomain } = require('../services/studentService');
+const { handleStudentUpload } = require('../utils/upload');
 
 // ────────────────────────────────────────────
 // §8.10.1 — Student Account
@@ -46,6 +48,32 @@ router.get('/', async (req, res, next) => {
     const data = await getPublicLmsProfile(req.params.domain);
 
     res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/uploads  — public upload for registration file fields.
+// Returns lightweight file metadata that the signup form sends back as the
+// field's value; register-time validation re-checks type/size/count.
+router.post('/uploads', handleStudentUpload, async (req, res, next) => {
+  try {
+    // Ensure the domain resolves to a real LMS before accepting an upload.
+    await resolveLmsByDomain(req.params.domain);
+
+    if (!req.file) {
+      throw createError(400, 'No file was uploaded');
+    }
+
+    res.status(201).json({
+      success: true,
+      data: {
+        url: `/uploads/${req.file.filename}`,
+        name: req.file.originalname,
+        size: req.file.size,
+        mimetype: req.file.mimetype
+      }
+    });
   } catch (error) {
     next(error);
   }

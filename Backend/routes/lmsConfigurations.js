@@ -5,7 +5,9 @@ const {
   listAdminLms,
   createLmsForAdmin,
   getWebsiteConfiguration,
-  updateWebsiteConfiguration
+  updateWebsiteConfiguration,
+  getRegistrationSettings,
+  updateRegistrationSettings
 } = require('../services/lmsService');
 
 // GET /api/lms-configurations -> all LMSs the admin is a member of
@@ -49,6 +51,30 @@ router.patch('/:lmsId/website', requireAuth, async (req, res, next) => {
     );
 
     res.json({ success: true, message: 'Website branding updated', data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/:lmsId/registration-settings', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getRegistrationSettings(req.adminId, req.params.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/:lmsId/registration-settings', requireAuth, async (req, res, next) => {
+  try {
+    const data = await updateRegistrationSettings(
+      req.adminId,
+      req.params.lmsId,
+      req.body
+    );
+
+    res.json({ success: true, message: 'Registration settings updated', data });
   } catch (error) {
     next(error);
   }

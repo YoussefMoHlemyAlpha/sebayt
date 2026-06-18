@@ -83,6 +83,14 @@ Current implementation:
 > [!NOTE]
 > **SSL / certificate provisioning (Caddy) is deliberately deferred** — do not build the Caddy/automatic-HTTPS setup yet, but design domain handling so it can be added later. **For now, use `localhost` as the platform domain and create per-tenant subdomains off it for local testing** (e.g. `myschool.localhost`). Don't hardcode a production domain or assume HTTPS in tenant-resolution code paths.
 
+## Students & dynamic registration
+
+- **Dynamic registration fields.** The student sign-up form is generated from the LMS's `regestiration_settings` (per the `db_design` LMS schema). Admins edit them at `frontend/.../dashboard/registration/` via `GET|PUT /api/lms-configurations/:lmsId/registration-settings` (`lmsService.getRegistrationSettings` / `updateRegistrationSettings`, gated by `manage_settings`). Field types: `text`, `number`, `checkbox`, `fileupload`.
+- **Validation** for every field type lives in `Backend/utils/registrationValidator.js` (`validateSubmission` → `{ valid, errors: [{ field, messages[] }] }`), enforced on `POST /api/lms/:domain/register` and on admin create/update. `maxFiles`/`maxFileSize` for file fields live inside the field's `validation` object. The storefront mirrors these rules client-side in `client-frontend/src/lib/fieldValidation.js` for instant feedback (backend stays source of truth).
+- **Admin student management** is `Backend/services/adminStudentService.js` → `routes/students.js` (`/api/students`, gated by `manage_students`): list/get/create/update, `PATCH /:id/status` (suspend/activate), and `DELETE /:id` (full delete — cascades to enrollments + quiz submissions, keeps `studentTransaction`). UI: `frontend/.../dashboard/students/`.
+- `Student.status` is `'active' | 'suspended'`; suspended students are blocked at `loginStudent` (403).
+- **Student file uploads** for registration file fields: `POST /api/lms/:domain/uploads` (public, images + PDF only, 25 MB cap — `handleStudentUpload` in `utils/upload.js`) returns `{ url, name, size, mimetype }` which the signup form sends back as the field value.
+
 ## RBAC
 
 Permissions are catalogued in `Backend/config/permissions.js`. The exported `PERMISSIONS` array is the source of truth — add a new permission there before referencing it anywhere else. Keys in current use: `manage_settings`, `manage_courses`, `manage_students`, `manage_instructors`, `manage_assessments`, `manage_payments`, `manage_certificates`, `manage_roles`, `view_analytics`, `manage_enrollments`, `view_transactions`.

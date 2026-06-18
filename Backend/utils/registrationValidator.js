@@ -202,14 +202,17 @@ const validateFileUpload = (value, rules, fieldConfig) => {
   const errors = [];
   const files = Array.isArray(value) ? value : (value ? [value] : []);
 
+  // maxFiles / maxFileSize live in the field's `validation` object (where the
+  // admin builder stores them); fall back to the field config for back-compat.
+  const maxFiles = rules.maxFiles || (fieldConfig && fieldConfig.maxFiles);
+  const maxFileSize = rules.maxFileSize || (fieldConfig && fieldConfig.maxFileSize);
+
   // Enforce Max Number of Files
-  const maxFiles = fieldConfig && fieldConfig.maxFiles;
   if (maxFiles && VALID_MAX_FILES.includes(maxFiles) && files.length > maxFiles) {
     errors.push(`Maximum ${maxFiles} file(s) allowed`);
   }
 
   // Enforce Max File Size
-  const maxFileSize = fieldConfig && fieldConfig.maxFileSize;
   if (maxFileSize && FILE_SIZE_LIMITS[maxFileSize]) {
     const limitBytes = FILE_SIZE_LIMITS[maxFileSize];
     for (const file of files) {

@@ -27,4 +27,12 @@ const quizSubmissionSchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('QuizSubmission', quizSubmissionSchema, 'quiz_submissions');
+const QuizSubmission = mongoose.model('QuizSubmission', quizSubmissionSchema, 'quiz_submissions');
+
+const deleteQuizSubmissionsByStudent = async (studentId) => {
+  return QuizSubmission.deleteMany({ StudentId: studentId });
+};
+
+module.exports = QuizSubmission;
+module.exports.QuizSubmission = QuizSubmission;
+module.exports.deleteQuizSubmissionsByStudent = deleteQuizSubmissionsByStudent;

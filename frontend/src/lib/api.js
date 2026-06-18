@@ -13,7 +13,12 @@ const request = async (path, options = {}) => {
   const body = await response.json();
 
   if (!response.ok || !body.success) {
-    throw new Error(body.message || 'Request failed');
+    const error = new Error(body.message || 'Request failed');
+    error.status = response.status;
+    if (body.validationErrors) {
+      error.validationErrors = body.validationErrors;
+    }
+    throw error;
   }
 
   return body.data;
@@ -129,6 +134,68 @@ export const updateWebsiteConfiguration = async (lmsId, payload) => {
   });
 };
 
+// ----- Registration settings (dynamic sign-up form definition) -----
+
+export const getRegistrationSettings = async (lmsId) => {
+  return authedRequest(
+    `/lms-configurations/${encodeURIComponent(lmsId)}/registration-settings`
+  );
+};
+
+export const updateRegistrationSettings = async (lmsId, fields) => {
+  return authedRequest(
+    `/lms-configurations/${encodeURIComponent(lmsId)}/registration-settings`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ fields })
+    }
+  );
+};
+
+// ----- Students (admin-side management) -----
+
+export const getStudents = async (lmsId, { search } = {}) => {
+  const params = new URLSearchParams({ lmsId });
+  if (search) {
+    params.set('search', search);
+  }
+  return authedRequest(`/students?${params.toString()}`);
+};
+
+export const getStudent = async (lmsId, studentId) => {
+  return authedRequest(
+    `/students/${encodeURIComponent(studentId)}?lmsId=${encodeURIComponent(lmsId)}`
+  );
+};
+
+export const createStudent = async (payload) => {
+  return authedRequest('/students', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateStudent = async (studentId, payload) => {
+  return authedRequest(`/students/${encodeURIComponent(studentId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const setStudentStatus = async (studentId, lmsId, status) => {
+  return authedRequest(`/students/${encodeURIComponent(studentId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, status })
+  });
+};
+
+export const deleteStudent = async (lmsId, studentId) => {
+  return authedRequest(
+    `/students/${encodeURIComponent(studentId)}?lmsId=${encodeURIComponent(lmsId)}`,
+    { method: 'DELETE' }
+  );
+};
+
 // ----- Roles -----
 
 export const getPermissionCatalog = async () => {
@@ -214,6 +281,13 @@ export const getCourseFormOptions = async (lmsId) => {
 
 export const getCourse = async (lmsId, courseId) => {
   return authedRequest(`/courses/${courseId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createCourse = async (payload) => {
+  return authedRequest('/courses', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
 };
 
 export const updateCourse = async (courseId, payload) => {

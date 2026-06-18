@@ -37,6 +37,9 @@ const request = async (path, options = {}) => {
   if (!response.ok || !body.success) {
     const error = new Error(body?.message || `Request failed (${response.status})`);
     error.status = response.status;
+    if (body && body.validationErrors) {
+      error.validationErrors = body.validationErrors;
+    }
     throw error;
   }
 
@@ -58,5 +61,55 @@ export const getLmsProfile = (tenant) => request(tenantPath(tenant));
  */
 export const getRegistrationFields = (tenant) =>
   request(tenantPath(tenant, '/registration-fields'));
+
+/**
+ * Register a new student. Returns `{ token, student }`.
+ * On validation failure the thrown error carries `.validationErrors`
+ * ([{ field, messages[] }]).
+ */
+export const registerStudent = (tenant, payload) =>
+  request(tenantPath(tenant, '/register'), {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+/**
+ * Log a student in. Returns `{ token, student }`.
+ */
+export const loginStudent = (tenant, payload) =>
+  request(tenantPath(tenant, '/login'), {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+/**
+ * Upload a single file for a registration file field. Returns lightweight
+ * metadata `{ url, name, size, mimetype }` that is sent back as the field value.
+ * Uses multipart/form-data (no JSON Content-Type).
+ */
+export const uploadRegistrationFile = async (tenant, file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(`${API_BASE_URL}${tenantPath(tenant, '/uploads')}`, {
+    method: 'POST',
+    body: formData
+  });
+
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(`Upload failed (${response.status})`);
+  }
+
+  if (!response.ok || !body.success) {
+    const error = new Error(body?.message || `Upload failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+
+  return body.data;
+};
 
 export { API_BASE_URL, request };

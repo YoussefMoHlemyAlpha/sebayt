@@ -40,11 +40,16 @@ const updateEnrollmentExpiresAt = async (id, expiresAt) => {
   return Enrollment.findByIdAndUpdate(id, { Expires_At: expiresAt }, { new: true });
 };
 
+const deleteEnrollmentsByStudent = async (lmsId, studentId) => {
+  return Enrollment.deleteMany({ LMS_ID: lmsId, Student_ID: studentId });
+};
+
 module.exports = {
   Enrollment,
   createEnrollment,
   findEnrollmentsByLms,
   findEnrollmentById,
   findEnrollmentsByStudent,
-  updateEnrollmentExpiresAt
+  updateEnrollmentExpiresAt,
+  deleteEnrollmentsByStudent
 };
