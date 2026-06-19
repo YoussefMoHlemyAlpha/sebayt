@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import Link from 'next/link';
 import { getTenantFromWindow } from '@/lib/tenant';
 import { getLmsProfile, getProfileStatus } from '@/lib/api';
-import { getThemeStyle, resolveMode, assetUrl } from '@/lib/theme';
+import { getThemeStyle, resolveMode } from '@/lib/theme';
 import {
   isStudentSessionValid,
-  readStudentSession,
-  clearStudentSession
+  readStudentSession
 } from '@/lib/session';
+import StudentNavbar from '@/components/StudentNavbar';
 
 /**
  * Themed, auth-guarded wrapper for student learning pages. Applies the LMS
@@ -30,8 +29,11 @@ export default function StudentShell({ children }) {
 
     const { tenant } = getTenantFromWindow();
     if (!tenant) {
-      setState({ status: 'error', message: 'No LMS selected.' });
-      return;
+      const timer = window.setTimeout(
+        () => setState({ status: 'error', message: 'No LMS selected.' }),
+        0
+      );
+      return () => window.clearTimeout(timer);
     }
 
     let active = true;
@@ -87,35 +89,9 @@ export default function StudentShell({ children }) {
   const theme = lms.metaData.website.theme;
   const session = readStudentSession();
 
-  const signOut = () => {
-    clearStudentSession();
-    router.replace('/');
-    router.refresh();
-  };
-
   return (
     <div className="website-shell" data-mode={resolveMode(theme)} style={getThemeStyle(theme)}>
-      <header className="site-header">
-        <Link href="/" className="site-logo">
-          {lms.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={assetUrl(lms.logo)} alt={`${lms.name} logo`} />
-          ) : (
-            <span>{(lms.name || '?').slice(0, 1).toUpperCase()}</span>
-          )}
-          <strong className="site-logo-name">{lms.name}</strong>
-        </Link>
-        <nav aria-label="Learning navigation">
-          <Link href="/learn">My learning</Link>
-          <Link href="/certificates">Certificates</Link>
-        </nav>
-        <div className="site-header-actions">
-          <Link href="/profile">{session?.student?.name || 'My profile'}</Link>
-          <button type="button" className="site-button site-button-secondary" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
-      </header>
+      <StudentNavbar lms={lms} commerceEnabled={lms.commerceEnabled !== false} />
 
       {children({ tenant, token: session.token, lms })}
     </div>

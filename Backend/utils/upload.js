@@ -69,7 +69,7 @@ const handleUpload = (req, res, next) => {
   uploadSingleFile(req, res, (error) => {
     if (error instanceof multer.MulterError) {
       if (error.code === 'LIMIT_FILE_SIZE') {
-        return next(createError(400, 'File exceeds the 200 MB limit'));
+        return next(createError(413, 'File exceeds the 200 MB limit'));
       }
 
       return next(createError(400, error.message));
@@ -115,7 +115,7 @@ const handleStudentUpload = (req, res, next) => {
   uploadStudentSingleFile(req, res, (error) => {
     if (error instanceof multer.MulterError) {
       if (error.code === 'LIMIT_FILE_SIZE') {
-        return next(createError(400, 'File exceeds the 25 MB limit'));
+        return next(createError(413, 'File exceeds the 25 MB limit'));
       }
 
       return next(createError(400, error.message));

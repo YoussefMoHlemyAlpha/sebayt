@@ -17,10 +17,9 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { getTenantFromWindow } from '@/lib/tenant';
 import { getLmsProfile } from '@/lib/api';
-import { getThemeStyle, resolveMode, assetUrl } from '@/lib/theme';
+import { getThemeStyle, resolveMode } from '@/lib/theme';
 import { isStudentSessionValid, readStudentSession } from '@/lib/session';
-import StudentHeaderActions from '@/components/StudentHeaderActions';
-import MiniCart from '@/components/MiniCart';
+import StudentNavbar from '@/components/StudentNavbar';
 
 export default function SiteShell({ children, requireAuth = false }) {
   const router = useRouter();
@@ -35,8 +34,11 @@ export default function SiteShell({ children, requireAuth = false }) {
 
     const { tenant } = getTenantFromWindow();
     if (!tenant) {
-      setState({ status: 'error', message: 'No LMS selected.' });
-      return;
+      const timer = window.setTimeout(
+        () => setState({ status: 'error', message: 'No LMS selected.' }),
+        0
+      );
+      return () => window.clearTimeout(timer);
     }
 
     getLmsProfile(tenant)
@@ -77,25 +79,7 @@ export default function SiteShell({ children, requireAuth = false }) {
       data-card-style={theme.cardStyle}
       style={getThemeStyle(theme)}
     >
-      <header className="site-header">
-        <Link href="/" className="site-logo">
-          {lms.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={assetUrl(lms.logo)} alt={`${lms.name} logo`} />
-          ) : (
-            <span>{(lms.name || '?').slice(0, 1).toUpperCase()}</span>
-          )}
-          <strong className="site-logo-name">{lms.name}</strong>
-        </Link>
-        <nav aria-label="Storefront navigation">
-          <Link href="/courses">Courses</Link>
-          {commerceEnabled ? <Link href="/pricing">Pricing</Link> : null}
-        </nav>
-        <div className="site-header-actions">
-          <MiniCart commerceEnabled={commerceEnabled} />
-          <StudentHeaderActions />
-        </div>
-      </header>
+      <StudentNavbar lms={lms} commerceEnabled={commerceEnabled} />
 
       {children({ tenant, lms, token, commerceEnabled })}
 

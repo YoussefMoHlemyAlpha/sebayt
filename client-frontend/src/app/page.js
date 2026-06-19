@@ -6,8 +6,7 @@ import { parseTenant, buildCanonicalHost } from '@/lib/tenant';
 import { getLmsProfile } from '@/lib/api';
 import { assetUrl, getThemeStyle } from '@/lib/theme';
 import { formatPrice } from '@/lib/format';
-import StudentHeaderActions from '@/components/StudentHeaderActions';
-import MiniCart from '@/components/MiniCart';
+import StudentNavbar from '@/components/StudentNavbar';
 
 const loadStorefront = cache(async () => {
   const headerList = await headers();
@@ -305,18 +304,7 @@ const Storefront = ({ lms }) => {
         </div>
       ) : null}
 
-      <header className="site-header">
-        <Logo lms={lms} />
-        <nav aria-label="Main navigation">
-          <Link href="/courses">Courses</Link>
-          <a href="#categories">Categories</a>
-          {commerceEnabled ? <Link href="/pricing">Pricing</Link> : null}
-        </nav>
-        <div className="site-header-actions">
-          <MiniCart commerceEnabled={commerceEnabled} />
-          <StudentHeaderActions />
-        </div>
-      </header>
+      <StudentNavbar lms={lms} commerceEnabled={commerceEnabled} />
 
       <section className="site-hero">
         <div className="site-hero-copy">
