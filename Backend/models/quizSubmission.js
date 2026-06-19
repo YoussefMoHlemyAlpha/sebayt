@@ -22,7 +22,7 @@ const quizSubmissionSchema = new Schema(
     QuizID: ObjectId,
     StudentId: ObjectId,
     course_id: ObjectId,
-    section_index: Number,
+    section_id: ObjectId,
     Status: String, // 'in-progress' | 'submitted'
     'Start-time': Date,
     'End-time': Date,

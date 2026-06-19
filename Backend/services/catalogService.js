@@ -9,7 +9,12 @@
 
 const createError = require('http-errors');
 const { resolveLmsByDomain } = require('./studentService');
-const { findCoursesByLMS, findCourseById } = require('../models/courseModel');
+const {
+  findCoursesByLMS,
+  findPublishedCoursesByLMS,
+  findCourseById,
+  findCoursesByIds
+} = require('../models/courseModel');
 const { findCategoriesByLMS, findCategoryById } = require('../models/category');
 const { findInstructorsByLMS } = require('../models/instructor');
 const { findBundlesByLMS, findBundleById } = require('../models/bundle');
@@ -71,7 +76,7 @@ const listCatalog = async (domain, studentId, studentLmsId) => {
   const lmsId = lms.LMS_ID;
 
   const [courses, categories, instructors, bundles, plans] = await Promise.all([
-    findCoursesByLMS(lmsId),
+    findPublishedCoursesByLMS(lmsId),
     findCategoriesByLMS(lmsId),
     findInstructorsByLMS(lmsId),
     findBundlesByLMS(lmsId),
@@ -251,9 +256,15 @@ const getCourseDetail = async (domain, courseId, studentId, studentLmsId) => {
   const lmsId = lms.LMS_ID;
 
   const course = await findCourseById(lmsId, courseId);
-  if (!course) {
+  // Decision 17 — only Published courses are visible on the storefront.
+  if (!course || course.status !== 'Published') {
     throw createError(404, 'Course not found');
   }
+
+  // Decision 20 — surface prerequisite courses as info (not a buy-block).
+  const prerequisiteCourses = (course.Prerequisites || []).length
+    ? await findCoursesByIds(lmsId, course.Prerequisites)
+    : [];
 
   const plans = commerceEnabled ? await findMonetizationPlansByAsset(lmsId, 'Course', courseId) : [];
   const { studentId: sid, context } = await resolveStudentContext(lms, studentId, studentLmsId);
@@ -287,7 +298,8 @@ const getCourseDetail = async (domain, courseId, studentId, studentLmsId) => {
       sections: (course.Sections || []).map((s) => ({
         title: s.Section_Title,
         type: s.Section_Type
-      }))
+      })),
+      prerequisites: prerequisiteCourses.map((c) => ({ id: idStr(c._id), title: c.Title }))
     },
     plans: plans.map(serializePlan),
     cheapestPrice: plans.length ? cheapest(plans).price : null,
@@ -308,7 +320,7 @@ const getBundleDetail = async (domain, bundleId, studentId, studentLmsId) => {
     throw createError(404, 'Bundle not found');
   }
 
-  const courses = await findCoursesByLMS(lmsId);
+  const courses = await findPublishedCoursesByLMS(lmsId);
   const memberCourses = courses.filter((c) => (bundle.Courses || []).some((id) => idStr(id) === idStr(c._id)));
 
   const plans = commerceEnabled ? await findMonetizationPlansByAsset(lmsId, 'Bundle', bundleId) : [];
@@ -350,7 +362,7 @@ const getCategoryDetail = async (domain, categoryId, studentId, studentLmsId) =>
     throw createError(404, 'Category not found');
   }
 
-  const courses = await findCoursesByLMS(lmsId);
+  const courses = await findPublishedCoursesByLMS(lmsId);
   const categoryCourses = courses.filter(
     (c) => c.Category_ID && idStr(c.Category_ID) === String(categoryId)
   );

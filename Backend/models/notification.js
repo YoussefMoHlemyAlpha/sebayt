@@ -10,7 +10,7 @@ const notificationSchema = new Schema(
     LMS_ID: ObjectId,
     type: {
       type: String,
-      enum: ['invitation', 'invitation_accepted', 'invitation_declined', 'info', 'sale', 'refund'],
+      enum: ['invitation', 'invitation_accepted', 'invitation_declined', 'info', 'sale', 'refund', 'extension_request'],
       default: 'info'
     },
     title: String,

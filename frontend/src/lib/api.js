@@ -18,6 +18,10 @@ const request = async (path, options = {}) => {
     if (body.validationErrors) {
       error.validationErrors = body.validationErrors;
     }
+    // Course publish-validation surfaces a structured list of failing checks.
+    if (body.checks) {
+      error.checks = body.checks;
+    }
     throw error;
   }
 
@@ -313,6 +317,22 @@ export const updateCourse = async (courseId, payload) => {
 export const deleteCourse = async (lmsId, courseId) => {
   return authedRequest(`/courses/${courseId}?lmsId=${encodeURIComponent(lmsId)}`, {
     method: 'DELETE'
+  });
+};
+
+// Status + publish validity checks for a course (Decision 17).
+export const getCoursePublishChecks = async (lmsId, courseId) => {
+  return authedRequest(
+    `/courses/${courseId}/publish-checks?lmsId=${encodeURIComponent(lmsId)}`
+  );
+};
+
+// Move a course between Draft / Published / Archived. Throws with `error.checks`
+// (422) when publishing a course that fails the validity checks.
+export const setCourseStatus = async (lmsId, courseId, status) => {
+  return authedRequest(`/courses/${courseId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, status })
   });
 };
 

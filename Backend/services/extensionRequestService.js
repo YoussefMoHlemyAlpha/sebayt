@@ -3,19 +3,70 @@ const { requirePermission } = require('./accessService');
 const {
   createExtensionRequest,
   findExtensionRequestsByLms,
+  findExtensionRequestsByStudent,
   findExtensionRequestById,
   findPendingByEnrollment,
   updateExtensionRequestStatus
 } = require('../models/extensionRequest');
 const { findEnrollmentById, updateEnrollmentExpiresAt } = require('../models/enrollment');
 const { findMonetizationPlanById } = require('../models/monetizationPlan');
+const { findStudentById } = require('../models/student');
+const { findCourseById } = require('../models/courseModel');
+const { findBundleById } = require('../models/bundle');
+const { findCategoryById } = require('../models/category');
+const { findAdminsByLms } = require('../models/admin');
+const { notify } = require('./notificationService');
 
 /**
- * FR-16 — Extension Requests.
+ * FR-16 / Decision 14 — Extension Requests.
  *
- * Students submit a request to extend their enrollment expiration.
- * LMS Admins review and Approve or Disapprove.
+ * Students submit a request to extend their enrollment expiration, only within
+ * an eligibility window around expiry. LMS Admins review and Approve (setting an
+ * explicit new expiry) or Disapprove.
  */
+
+// Eligibility window (Decision 14): a request is allowed only when the enrollment
+// is expiring within EXPIRING_SOON_DAYS or expired within the last EXPIRED_GRACE_DAYS.
+const EXTENSION_EXPIRING_SOON_DAYS = 14;
+const EXTENSION_EXPIRED_GRACE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Pure helper (unit-tested): returns { eligible, reason } for a given expiry.
+const checkExtensionWindow = (expiresAt, now = Date.now()) => {
+  if (!expiresAt) {
+    return { eligible: false, reason: 'lifetime' };
+  }
+  const msUntilExpiry = new Date(expiresAt).getTime() - now;
+  if (msUntilExpiry > EXTENSION_EXPIRING_SOON_DAYS * DAY_MS) {
+    return { eligible: false, reason: 'too_early' };
+  }
+  if (msUntilExpiry < -EXTENSION_EXPIRED_GRACE_DAYS * DAY_MS) {
+    return { eligible: false, reason: 'window_closed' };
+  }
+  return { eligible: true, reason: null };
+};
+
+const resolveAssetName = async (lmsId, assetType, assetId) => {
+  if (assetType === 'Platform') return 'Platform access';
+  if (!assetId) return 'Unknown';
+  try {
+    if (assetType === 'Course') {
+      const c = await findCourseById(lmsId, assetId);
+      return c ? c.Title : 'Unknown course';
+    }
+    if (assetType === 'Bundle') {
+      const b = await findBundleById(lmsId, assetId);
+      return b ? b.Bundle_name : 'Unknown bundle';
+    }
+    if (assetType === 'Category') {
+      const cat = await findCategoryById(lmsId, assetId);
+      return cat ? cat.Category_Name : 'Unknown category';
+    }
+  } catch {
+    return 'Unknown';
+  }
+  return 'Unknown';
+};
 
 /**
  * Student submits an extension request.
@@ -56,6 +107,18 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
     throw createError(400, 'This enrollment has lifetime access — there is nothing to extend');
   }
 
+  // Check a2) — eligibility window (Decision 14): only near/just-after expiry.
+  const window = checkExtensionWindow(enrollment.Expires_At);
+  if (!window.eligible) {
+    if (window.reason === 'too_early') {
+      throw createError(400, `You can request an extension within ${EXTENSION_EXPIRING_SOON_DAYS} days of expiry`);
+    }
+    if (window.reason === 'window_closed') {
+      throw createError(400, `The extension window closed (more than ${EXTENSION_EXPIRED_GRACE_DAYS} days after expiry)`);
+    }
+    throw createError(400, 'This enrollment is not eligible for an extension request');
+  }
+
   // Check b) — allow_extension_request.
   if (enrollment.Monetization_Plan_ID) {
     const plan = await findMonetizationPlanById(enrollment.Monetization_Plan_ID);
@@ -80,6 +143,37 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
     message,
     status: 'PENDING'
   });
+
+  // Notify admins (best-effort — never block the request on a notification failure).
+  try {
+    const [student, admins] = await Promise.all([
+      findStudentById(studentId),
+      findAdminsByLms(lmsId)
+    ]);
+    const assetName = await resolveAssetName(lmsId, enrollment.asset_type, enrollment.asset_id);
+    const studentName = (student && student.name) || 'A student';
+    await Promise.all(
+      admins.map((admin) =>
+        notify({
+          recipientAdminId: admin._id,
+          lmsId,
+          type: 'extension_request',
+          title: 'Extension request',
+          message: `${studentName} requested an extension for ${assetName}.`,
+          data: {
+            requestId: String(request._id),
+            studentId: String(studentId),
+            enrollmentId: String(enrollmentId),
+            assetType: enrollment.asset_type,
+            assetId: enrollment.asset_id ? String(enrollment.asset_id) : null,
+            expiresAt: enrollment.Expires_At
+          }
+        })
+      )
+    );
+  } catch {
+    // non-critical
+  }
 
   return serializeRequest(request);
 };
@@ -151,7 +245,8 @@ const reviewExtensionRequest = async (adminId, lmsId, data) => {
 };
 
 /**
- * List all extension requests for an LMS (admin view).
+ * List all extension requests for an LMS (admin review queue), enriched with
+ * student name, asset, and the enrollment's current expiry.
  */
 const listExtensionRequests = async (adminId, lmsId) => {
   if (!lmsId) {
@@ -161,6 +256,37 @@ const listExtensionRequests = async (adminId, lmsId) => {
   await requirePermission(adminId, lmsId, 'manage_enrollments');
 
   const requests = await findExtensionRequestsByLms(lmsId);
+
+  return Promise.all(
+    requests.map(async (request) => {
+      const base = serializeRequest(request);
+      const [student, enrollment] = await Promise.all([
+        findStudentById(request.Student_ID).catch(() => null),
+        findEnrollmentById(request.Enrollment_ID).catch(() => null)
+      ]);
+      let assetName = null;
+      let currentExpiresAt = null;
+      if (enrollment) {
+        currentExpiresAt = enrollment.Expires_At || null;
+        assetName = await resolveAssetName(lmsId, enrollment.asset_type, enrollment.asset_id);
+      }
+      return {
+        ...base,
+        studentName: student ? student.name : null,
+        studentEmail: student ? student.email : null,
+        assetType: enrollment ? enrollment.asset_type : null,
+        assetName,
+        currentExpiresAt
+      };
+    })
+  );
+};
+
+/**
+ * List a student's own extension requests (status visibility — Decision 14).
+ */
+const listStudentExtensionRequests = async (lmsId, studentId) => {
+  const requests = await findExtensionRequestsByStudent(lmsId, studentId);
   return requests.map(serializeRequest);
 };
 
@@ -178,7 +304,11 @@ const serializeRequest = (request) => ({
 });
 
 module.exports = {
+  checkExtensionWindow,
+  EXTENSION_EXPIRING_SOON_DAYS,
+  EXTENSION_EXPIRED_GRACE_DAYS,
   submitExtensionRequest,
   reviewExtensionRequest,
-  listExtensionRequests
+  listExtensionRequests,
+  listStudentExtensionRequests
 };

@@ -5,7 +5,7 @@
  * implement FR-07 (section-prerequisite unlocking via Percentage_Of_Completion)
  * and FR-22 (automatic certificate issuance on 100% completion). One document
  * per (LMS_ID, Student_ID, course_id); `sections` is keyed by the section's
- * index within the course's `Sections` array.
+ * stable `_id` (`section_id`), so progress survives section reorder/delete.
  */
 
 const mongoose = require('mongoose');
@@ -17,7 +17,7 @@ const SECTION_STATUS = ['not_started', 'in_progress', 'completed'];
 
 const sectionProgressSchema = new Schema(
   {
-    section_index: { type: Number, required: true },
+    section_id: { type: ObjectId, required: true },
     section_type: { type: String },
     status: { type: String, enum: SECTION_STATUS, default: 'not_started' },
     percent: { type: Number, default: 0 },

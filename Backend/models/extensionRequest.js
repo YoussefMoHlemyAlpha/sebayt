@@ -36,6 +36,10 @@ const findExtensionRequestsByLms = async (lmsId) => {
   return ExtensionRequest.find({ LMS_ID: lmsId }).sort({ createdAt: -1 });
 };
 
+const findExtensionRequestsByStudent = async (lmsId, studentId) => {
+  return ExtensionRequest.find({ LMS_ID: lmsId, Student_ID: studentId }).sort({ createdAt: -1 });
+};
+
 const findExtensionRequestById = async (id) => {
   return ExtensionRequest.findById(id);
 };
@@ -52,6 +56,7 @@ module.exports = {
   ExtensionRequest,
   createExtensionRequest,
   findExtensionRequestsByLms,
+  findExtensionRequestsByStudent,
   findExtensionRequestById,
   findPendingByEnrollment,
   updateExtensionRequestStatus

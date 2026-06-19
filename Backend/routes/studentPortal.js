@@ -49,7 +49,8 @@ const cartService = require('../services/cartService');
 const { manualEnroll } = require('../services/enrollmentService');
 const {
   submitExtensionRequest,
-  reviewExtensionRequest
+  reviewExtensionRequest,
+  listStudentExtensionRequests
 } = require('../services/extensionRequestService');
 
 const { resolveLmsByDomain } = require('../services/studentService');
@@ -449,6 +450,17 @@ router.get('/me/courses', requireStudentAuth, async (req, res, next) => {
   }
 });
 
+// GET /api/lms/:domain/me/extension-requests — student's own extension requests + status
+router.get('/me/extension-requests', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listStudentExtensionRequests(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/lms/:domain/me/orders — student order history / receipts (Decision 10)
 router.get('/me/orders', requireStudentAuth, async (req, res, next) => {
   try {
@@ -493,9 +505,9 @@ router.get('/courses/:courseId/learn', requireStudentAuth, async (req, res, next
   }
 });
 
-// POST /api/lms/:domain/courses/:courseId/sections/:index/progress
+// POST /api/lms/:domain/courses/:courseId/sections/:sectionId/progress
 router.post(
-  '/courses/:courseId/sections/:index/progress',
+  '/courses/:courseId/sections/:sectionId/progress',
   requireStudentAuth,
   async (req, res, next) => {
     try {
@@ -503,7 +515,7 @@ router.post(
         req.lmsId,
         req.studentId,
         req.params.courseId,
-        req.params.index,
+        req.params.sectionId,
         req.body
       );
 
@@ -514,9 +526,9 @@ router.post(
   }
 );
 
-// POST /api/lms/:domain/courses/:courseId/sections/:index/quiz/start
+// POST /api/lms/:domain/courses/:courseId/sections/:sectionId/quiz/start
 router.post(
-  '/courses/:courseId/sections/:index/quiz/start',
+  '/courses/:courseId/sections/:sectionId/quiz/start',
   requireStudentAuth,
   async (req, res, next) => {
     try {
@@ -524,7 +536,7 @@ router.post(
         req.lmsId,
         req.studentId,
         req.params.courseId,
-        req.params.index
+        req.params.sectionId
       );
 
       res.status(201).json({ success: true, data });
@@ -534,9 +546,9 @@ router.post(
   }
 );
 
-// POST /api/lms/:domain/courses/:courseId/sections/:index/quiz/submit
+// POST /api/lms/:domain/courses/:courseId/sections/:sectionId/quiz/submit
 router.post(
-  '/courses/:courseId/sections/:index/quiz/submit',
+  '/courses/:courseId/sections/:sectionId/quiz/submit',
   requireStudentAuth,
   async (req, res, next) => {
     try {
@@ -544,7 +556,7 @@ router.post(
         req.lmsId,
         req.studentId,
         req.params.courseId,
-        req.params.index,
+        req.params.sectionId,
         req.body
       );
 

@@ -262,7 +262,7 @@ const validateCheckout = async (studentId, lmsId, domain, payload) => {
       issues.push('coupon_invalid');
     } else {
       try {
-        const discountResult = await validateAndCalculateDiscount(lmsId, couponName, cleanCartItems);
+        const discountResult = await validateAndCalculateDiscount(lmsId, couponName, cleanCartItems, { studentId });
         coupon = {
           ok: true,
           issue: null,
@@ -270,8 +270,9 @@ const validateCheckout = async (studentId, lmsId, domain, payload) => {
           couponName: discountResult.coupon.coupon_name
         };
       } catch (err) {
+        // couponService tags errors with a `couponIssue` code (Decision 16).
         const msg = String(err.message || '').toLowerCase();
-        const issue = msg.includes('at least') ? 'minimum_not_met' : 'coupon_invalid';
+        const issue = err.couponIssue || (msg.includes('at least') ? 'minimum_not_met' : 'coupon_invalid');
         coupon = { ok: false, issue, totalDiscount: 0, couponName };
         issues.push(issue);
       }
@@ -363,7 +364,7 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
   const perItemDiscount = new Array(cartItems.length).fill(0);
 
   if (couponName) {
-    const discountResult = await validateAndCalculateDiscount(lmsId, couponName, cartItems);
+    const discountResult = await validateAndCalculateDiscount(lmsId, couponName, cartItems, { studentId });
     couponId = discountResult.coupon._id;
     totalDiscount = discountResult.totalDiscount;
     for (const { index, discount } of discountResult.itemDiscounts) {

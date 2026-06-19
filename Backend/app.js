@@ -43,6 +43,8 @@ app.use((err, req, res, _next) => {
   res.json({
     success: false,
     message: err.message || 'Internal server error',
+    // Surface structured validation details (e.g. course publish checks) to clients.
+    ...(err.checks ? { checks: err.checks } : {}),
     error: req.app.get('env') === 'development' ? err : undefined
   });
 });

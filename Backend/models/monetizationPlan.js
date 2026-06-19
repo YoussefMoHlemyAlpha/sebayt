@@ -75,6 +75,16 @@ const updateMonetizationPlanById = async (id, data) => {
   return MonetizationPlan.findByIdAndUpdate(id, data, { new: true, runValidators: true });
 };
 
+// ALL plans (including archived) targeting an asset — for the course delete-guard
+// and cascade cleanup, which must account for every plan ever attached.
+const findAllPlansByAsset = async (lmsId, assetType, assetId) => {
+  return MonetizationPlan.find({ LMS_ID: lmsId, asset_type: assetType, asset_id: assetId });
+};
+
+const deletePlansByAsset = async (lmsId, assetType, assetId) => {
+  return MonetizationPlan.deleteMany({ LMS_ID: lmsId, asset_type: assetType, asset_id: assetId });
+};
+
 module.exports = {
   MonetizationPlan,
   createMonetizationPlan,
@@ -84,5 +94,7 @@ module.exports = {
   findActiveMonetizationPlansByLms,
   findMonetizationPlansByAsset,
   findActivePlansByAssetType,
+  findAllPlansByAsset,
+  deletePlansByAsset,
   updateMonetizationPlanById
 };

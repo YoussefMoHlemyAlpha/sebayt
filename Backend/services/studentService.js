@@ -11,7 +11,7 @@ const jwt = require('jsonwebtoken');
 const createError = require('http-errors');
 const { findLmsConfigurationByDomain } = require('../models/lmsConfiguration');
 const { findCategoriesByLMS } = require('../models/category');
-const { findCoursesByLMS } = require('../models/courseModel');
+const { findCoursesByLMS, findPublishedCoursesByLMS } = require('../models/courseModel');
 const { findInstructorsByLMS } = require('../models/instructor');
 const { findBundlesByLMS } = require('../models/bundle');
 const { findActiveMonetizationPlansByLms } = require('../models/monetizationPlan');
@@ -89,7 +89,7 @@ const getPublicLmsProfile = async (domain) => {
   const commerceEnabled = isCommerceEnabled(lms);
   const [categories, courses, instructors, bundles, plans] = await Promise.all([
     findCategoriesByLMS(lms.LMS_ID),
-    findCoursesByLMS(lms.LMS_ID),
+    findPublishedCoursesByLMS(lms.LMS_ID),
     findInstructorsByLMS(lms.LMS_ID),
     findBundlesByLMS(lms.LMS_ID),
     commerceEnabled ? findActiveMonetizationPlansByLms(lms.LMS_ID) : Promise.resolve([])

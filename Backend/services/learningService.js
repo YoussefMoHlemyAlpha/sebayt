@@ -21,7 +21,23 @@ const {
   createSubmission,
   findSubmissionById
 } = require('../models/quizSubmission');
-const { canAccessCourse, listAccessibleCourses } = require('./courseAccessService');
+const {
+  canAccessCourse,
+  resolveCourseAccessStates,
+  resolveCoursePrerequisites
+} = require('./courseAccessService');
+const { findCoursesByLMS } = require('../models/courseModel');
+
+// Decision 13/14 — renewal-nudge + extension-eligibility window (days).
+const EXPIRING_SOON_DAYS = 14;
+
+const isExpiringSoon = (expiresAt) => {
+  if (!expiresAt) {
+    return false;
+  }
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  return ms > 0 && ms <= EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
+};
 
 const assertValidObjectId = (value, label) => {
   if (!value || !mongoose.Types.ObjectId.isValid(value)) {
@@ -31,11 +47,11 @@ const assertValidObjectId = (value, label) => {
 
 // ── Progress helpers ──
 
-// Build a quick index of section progress by section_index.
+// Build a quick index of section progress by the section's stable id.
 const indexSections = (progress) => {
   const map = new Map();
   (progress.sections || []).forEach((section) => {
-    map.set(section.section_index, section);
+    map.set(String(section.section_id), section);
   });
   return map;
 };
@@ -45,7 +61,7 @@ const indexSections = (progress) => {
 const isSectionLocked = (section, progressMap) => {
   const prereqs = section.Section_Prerequisites || [];
   return prereqs.some((prereq) => {
-    const done = progressMap.get(prereq.section_id);
+    const done = progressMap.get(String(prereq.section_id));
     const requiredPercent = prereq.Precentage_Of_Completion || 0;
     if (!done) {
       return true;
@@ -119,13 +135,26 @@ const resolveSectionResource = async (lmsId, section) => {
 // ── Public API ──
 
 const listMyCourses = async (lmsId, studentId) => {
-  const courses = await listAccessibleCourses(lmsId, studentId);
+  // Decision 13 — include EXPIRED courses too (locked + renew), not just active.
+  const states = await resolveCourseAccessStates(lmsId, studentId);
+  if (states.size === 0) {
+    return [];
+  }
+
+  const allCourses = await findCoursesByLMS(lmsId);
+  const courses = allCourses.filter((course) => states.has(String(course._id)));
   const progressDocs = await Promise.all(
     courses.map((course) => findProgress(lmsId, studentId, course._id))
+  );
+  // Decision 20 — annotate each course with its prerequisite-lock state.
+  const prereqLocks = await Promise.all(
+    courses.map((course) => resolveCoursePrerequisites(lmsId, studentId, course))
   );
 
   return courses.map((course, i) => {
     const progress = progressDocs[i];
+    const state = states.get(String(course._id));
+    const prereqLock = prereqLocks[i];
     return {
       id: String(course._id),
       title: course.Title,
@@ -133,7 +162,15 @@ const listMyCourses = async (lmsId, studentId) => {
       description: course.Description || '',
       sectionCount: (course.Sections || []).length,
       percentComplete: progress ? progress.percent_complete : 0,
-      completed: progress ? progress.completed : false
+      completed: progress ? progress.completed : false,
+      prerequisiteLocked: prereqLock.locked,
+      lockedBy: prereqLock.lockedBy,
+      accessState: state.state,
+      via: state.via,
+      assetId: state.assetId,
+      enrollmentId: state.enrollmentId,
+      expiresAt: state.expiresAt,
+      expiringSoon: state.state === 'active' && isExpiringSoon(state.expiresAt)
     };
   });
 };
@@ -142,8 +179,23 @@ const getCourseForLearning = async (lmsId, studentId, courseId) => {
   assertValidObjectId(courseId, 'Course id');
 
   const { allowed } = await canAccessCourse(lmsId, studentId, courseId);
+
+  // Decision 13 — when not active, distinguish "expired enrollment" (locked but
+  // visible, with progress + renew) from "never enrolled" (403).
+  let accessState = 'active';
+  let expiresAt = null;
+  let via = null;
+  let expiredState = null;
   if (!allowed) {
-    throw createError(403, 'You do not have access to this course');
+    const states = await resolveCourseAccessStates(lmsId, studentId);
+    const state = states.get(String(courseId));
+    if (!state || state.state !== 'expired') {
+      throw createError(403, 'You do not have access to this course');
+    }
+    accessState = 'expired';
+    expiresAt = state.expiresAt;
+    via = state.via;
+    expiredState = state;
   }
 
   const course = await findCourseById(lmsId, courseId);
@@ -151,17 +203,26 @@ const getCourseForLearning = async (lmsId, studentId, courseId) => {
     throw createError(404, 'Course was not found');
   }
 
+  // Decision 20 — gate the START of the course on prerequisite completion.
+  const prerequisiteLock = await resolveCoursePrerequisites(lmsId, studentId, course);
+
+  // Resources are withheld when the enrollment is expired OR a prerequisite is
+  // still incomplete; titles/status/percent are kept so the UI can render.
+  const locked = accessState === 'expired' || prerequisiteLock.locked;
   const progressMap = await loadProgressMap(lmsId, studentId, courseId);
   const sections = await Promise.all(
     (course.Sections || []).map(async (section, index) => {
-      const sectionProgress = progressMap.get(index);
-      const resource = await resolveSectionResource(lmsId, section);
+      const sectionProgress = progressMap.get(String(section._id));
+      // When expired, omit the resource payload (content is locked) but keep
+      // titles/status/percent so the progress bar still renders.
+      const resource = locked ? null : await resolveSectionResource(lmsId, section);
       return {
+        id: String(section._id),
         index,
         title: section.Section_Title,
         type: section.Section_Type,
         resource,
-        locked: isSectionLocked(section, progressMap),
+        locked: locked || isSectionLocked(section, progressMap),
         status: sectionProgress ? sectionProgress.status : 'not_started',
         percent: sectionProgress ? sectionProgress.percent : 0,
         score: sectionProgress ? sectionProgress.score : undefined
@@ -178,6 +239,17 @@ const getCourseForLearning = async (lmsId, studentId, courseId) => {
     thumbnail: course.Thumbnail || '',
     instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
     hasCertificate: Boolean(course.Certificate_Template_ID),
+    accessState,
+    prerequisiteLock,
+    expiresAt,
+    renew: locked
+      ? {
+          courseId: String(course._id),
+          via,
+          assetId: expiredState ? expiredState.assetId : null,
+          enrollmentId: expiredState ? expiredState.enrollmentId : null
+        }
+      : null,
     sections,
     percentComplete: sections.length === 0 ? 0 : Math.round((completedCount / sections.length) * 100),
     completed: sections.length > 0 && completedCount >= sections.length
@@ -186,7 +258,7 @@ const getCourseForLearning = async (lmsId, studentId, courseId) => {
 
 // Record progress for a Video or Content section. Quiz sections complete via
 // the quiz submit flow, not here.
-const updateSectionProgress = async (lmsId, studentId, courseId, sectionIndex, payload) => {
+const updateSectionProgress = async (lmsId, studentId, courseId, sectionId, payload) => {
   assertValidObjectId(courseId, 'Course id');
 
   const { allowed } = await canAccessCourse(lmsId, studentId, courseId);
@@ -199,8 +271,12 @@ const updateSectionProgress = async (lmsId, studentId, courseId, sectionIndex, p
     throw createError(404, 'Course was not found');
   }
 
-  const index = Number(sectionIndex);
-  const section = (course.Sections || [])[index];
+  const prereqLock = await resolveCoursePrerequisites(lmsId, studentId, course);
+  if (prereqLock.locked) {
+    throw createError(403, 'Complete this course’s prerequisites before starting it');
+  }
+
+  const section = (course.Sections || []).find((s) => String(s._id) === String(sectionId));
   if (!section) {
     throw createError(404, 'Section was not found');
   }
@@ -222,7 +298,8 @@ const updateSectionProgress = async (lmsId, studentId, courseId, sectionIndex, p
   }
   const status = percent >= 100 ? 'completed' : 'in_progress';
 
-  const existing = progressMap.get(index);
+  const key = String(section._id);
+  const existing = progressMap.get(key);
   if (existing) {
     existing.percent = Math.max(existing.percent || 0, percent);
     existing.status = existing.percent >= 100 ? 'completed' : status;
@@ -232,7 +309,7 @@ const updateSectionProgress = async (lmsId, studentId, courseId, sectionIndex, p
     }
   } else {
     progress.sections.push({
-      section_index: index,
+      section_id: section._id,
       section_type: section.Section_Type,
       status,
       percent,
@@ -250,9 +327,9 @@ const updateSectionProgress = async (lmsId, studentId, courseId, sectionIndex, p
   }
 
   return {
-    sectionIndex: index,
+    sectionId: key,
     percent,
-    status: progressMap.get(index) ? progressMap.get(index).status : status,
+    status: progressMap.get(key) ? progressMap.get(key).status : status,
     percentComplete: progress.percent_complete,
     completed: progress.completed
   };
@@ -278,7 +355,7 @@ const { findCourseById: _findCourseById } = require('../models/courseModel');
 
 // Start a quiz attempt in the context of a course section. Returns the quiz's
 // questions WITHOUT correct answers, and snapshots the question ids (FR-13).
-const startQuizAttempt = async (lmsId, studentId, courseId, sectionIndex) => {
+const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
   assertValidObjectId(courseId, 'Course id');
 
   const { allowed } = await canAccessCourse(lmsId, studentId, courseId);
@@ -291,8 +368,12 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionIndex) => {
     throw createError(404, 'Course was not found');
   }
 
-  const index = Number(sectionIndex);
-  const section = (course.Sections || [])[index];
+  const prereqLock = await resolveCoursePrerequisites(lmsId, studentId, course);
+  if (prereqLock.locked) {
+    throw createError(403, 'Complete this course’s prerequisites before starting it');
+  }
+
+  const section = (course.Sections || []).find((s) => String(s._id) === String(sectionId));
   if (!section || section.Section_Type !== 'Quiz') {
     throw createError(404, 'Quiz section was not found');
   }
@@ -314,7 +395,7 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionIndex) => {
     QuizID: quiz._id,
     StudentId: studentId,
     course_id: courseId,
-    section_index: index,
+    section_id: section._id,
     Status: 'in-progress',
     'Start-time': new Date(),
     questionIdsSnapshot: questionIds,
@@ -340,7 +421,7 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionIndex) => {
 
 // Submit answers: auto-grade MCQ, store Essay as pending, compute per-learning-
 // outcome feedback (FR-12), mark the section complete on pass, trigger cert.
-const submitQuizAttempt = async (lmsId, studentId, courseId, sectionIndex, payload) => {
+const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload) => {
   assertValidObjectId(courseId, 'Course id');
 
   const { allowed } = await canAccessCourse(lmsId, studentId, courseId);
@@ -364,8 +445,7 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionIndex, paylo
   }
 
   const course = await _findCourseById(lmsId, courseId);
-  const index = Number(sectionIndex);
-  const section = course && (course.Sections || [])[index];
+  const section = course && (course.Sections || []).find((s) => String(s._id) === String(sectionId));
   if (!section || section.Section_Type !== 'Quiz') {
     throw createError(404, 'Quiz section was not found');
   }
@@ -454,9 +534,9 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionIndex, paylo
 
   const progress = await getOrCreateProgress(lmsId, studentId, courseId);
   const progressMap = indexSections(progress);
-  const existing = progressMap.get(index);
+  const existing = progressMap.get(String(section._id));
   const sectionEntry = existing || {
-    section_index: index,
+    section_id: section._id,
     section_type: 'Quiz'
   };
   sectionEntry.section_type = 'Quiz';

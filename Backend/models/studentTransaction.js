@@ -58,6 +58,29 @@ const findTransactionsByStudent = async (lmsId, studentId) => {
   return StudentTransaction.find({ LMS_ID: lmsId, Student_ID: studentId }).sort({ DateandTime: -1 });
 };
 
+// Coupon redemption counts (Decision 16) — derived from completed transactions.
+// One redemption = one order = one distinct GatewayTransactionID (a multi-item
+// cart writes one row per item, all sharing the same GatewayTransactionID).
+// Refunds flip status to 'refunded', so they are excluded — i.e. auto-released.
+const countCouponRedemptions = async (lmsId, couponId) => {
+  const ids = await StudentTransaction.distinct('GatewayTransactionID', {
+    LMS_ID: lmsId,
+    Coupon_ID: couponId,
+    status: 'completed'
+  });
+  return ids.length;
+};
+
+const countStudentCouponRedemptions = async (lmsId, studentId, couponId) => {
+  const ids = await StudentTransaction.distinct('GatewayTransactionID', {
+    LMS_ID: lmsId,
+    Student_ID: studentId,
+    Coupon_ID: couponId,
+    status: 'completed'
+  });
+  return ids.length;
+};
+
 // Mark an original sale row as refunded (status flip + audit fields).
 const markTransactionRefunded = async (id, { reason } = {}) => {
   return StudentTransaction.findByIdAndUpdate(
@@ -86,6 +109,18 @@ const createReversalTransaction = async (originalTxn, { reason } = {}) => {
   });
 };
 
+// Count transactions referencing any of the given monetization plans — used by
+// the course delete-guard (Decision 19) to detect financial history.
+const countTransactionsByPlans = async (lmsId, planIds) => {
+  if (!planIds || planIds.length === 0) {
+    return 0;
+  }
+  return StudentTransaction.countDocuments({
+    LMS_ID: lmsId,
+    monetizationPlanID: { $in: planIds }
+  });
+};
+
 module.exports = {
   StudentTransaction,
   createStudentTransactions,
@@ -94,5 +129,8 @@ module.exports = {
   findTransactionById,
   findTransactionsByStudent,
   markTransactionRefunded,
-  createReversalTransaction
+  createReversalTransaction,
+  countCouponRedemptions,
+  countStudentCouponRedemptions,
+  countTransactionsByPlans
 };

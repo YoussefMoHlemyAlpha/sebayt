@@ -12,7 +12,12 @@
 
 const { findEnrollmentsByStudent } = require('../models/enrollment');
 const { findBundlesByIds } = require('../models/bundle');
-const { findCourseById, findCoursesByLMS } = require('../models/courseModel');
+const {
+  findCourseById,
+  findCoursesByLMS,
+  findCoursesByIds
+} = require('../models/courseModel');
+const { findProgress } = require('../models/courseProgress');
 
 const isActive = (enrollment) => {
   const expires = enrollment.Expires_At;
@@ -129,9 +134,126 @@ const listAccessibleCourses = async (lmsId, studentId) => {
   });
 };
 
+/**
+ * Resolve the access STATE of every course the student has ever held access to
+ * — active OR expired (Decision 13). Returns a Map keyed by courseId:
+ *   { state: 'active' | 'expired', via, expiresAt }
+ *
+ * An active grant always wins over an expired one for the same course; among
+ * expired-only grants the latest expiry is kept. Courses the student never held
+ * are absent from the map.
+ */
+const resolveCourseAccessStates = async (lmsId, studentId) => {
+  const enrollments = await findEnrollmentsByStudent(lmsId, studentId);
+  if (enrollments.length === 0) {
+    return new Map();
+  }
+
+  const allCourses = await findCoursesByLMS(lmsId);
+  const courseById = new Map(allCourses.map((c) => [String(c._id), c]));
+
+  // Pre-resolve bundle → course memberships for any bundle enrollment.
+  const bundleIds = enrollments
+    .filter((e) => e.asset_type === 'Bundle' && e.asset_id)
+    .map((e) => e.asset_id);
+  const bundleMap = new Map();
+  if (bundleIds.length > 0) {
+    const bundles = await findBundlesByIds(lmsId, bundleIds);
+    bundles.forEach((b) => bundleMap.set(String(b._id), (b.Courses || []).map(String)));
+  }
+
+  // Which courses does a single enrollment grant?
+  const grantedCourseIds = (enrollment) => {
+    if (enrollment.asset_type === 'Platform') {
+      return allCourses.map((c) => String(c._id));
+    }
+    if (enrollment.asset_type === 'Course' && enrollment.asset_id) {
+      return [String(enrollment.asset_id)];
+    }
+    if (enrollment.asset_type === 'Bundle' && enrollment.asset_id) {
+      return bundleMap.get(String(enrollment.asset_id)) || [];
+    }
+    if (enrollment.asset_type === 'Category' && enrollment.asset_id) {
+      const cat = String(enrollment.asset_id);
+      return allCourses
+        .filter((c) => c.Category_ID && String(c.Category_ID._id || c.Category_ID) === cat)
+        .map((c) => String(c._id));
+    }
+    return [];
+  };
+
+  const entryFor = (enrollment, active) => ({
+    state: active ? 'active' : 'expired',
+    via: enrollment.asset_type,
+    expiresAt: enrollment.Expires_At || null,
+    enrollmentId: String(enrollment._id),
+    assetId: enrollment.asset_id ? String(enrollment.asset_id) : null
+  });
+
+  const states = new Map();
+  for (const enrollment of enrollments) {
+    const active = isActive(enrollment);
+    const expiresAt = enrollment.Expires_At || null;
+    for (const courseId of grantedCourseIds(enrollment)) {
+      if (!courseById.has(courseId)) {
+        continue;
+      }
+      const current = states.get(courseId);
+      if (!current) {
+        states.set(courseId, entryFor(enrollment, active));
+        continue;
+      }
+      if (active && current.state !== 'active') {
+        // Active always supersedes an expired grant.
+        states.set(courseId, entryFor(enrollment, true));
+      } else if (!active && current.state === 'expired') {
+        // Keep the latest expiry among expired-only grants.
+        const newer = expiresAt && current.expiresAt && new Date(expiresAt) > new Date(current.expiresAt);
+        if (newer || !current.expiresAt) {
+          states.set(courseId, entryFor(enrollment, false));
+        }
+      }
+    }
+  }
+
+  return states;
+};
+
+/**
+ * Decision 20 — prerequisite gate at course START (not purchase). A course is
+ * locked until every prerequisite course is completed (courseProgress.completed).
+ * Edge cases:
+ *   - a prerequisite course that no longer exists is treated as satisfied
+ *     (avoids a permanent deadlock when a prereq is deleted);
+ *   - "completed" = courseProgress.completed === true (100%, consistent with
+ *     certificate issuance).
+ * Returns { locked, lockedBy: [{ courseId, title }] }.
+ */
+const resolveCoursePrerequisites = async (lmsId, studentId, course) => {
+  const prereqIds = (course.Prerequisites || []).map(String);
+  if (prereqIds.length === 0) {
+    return { locked: false, lockedBy: [] };
+  }
+
+  // Only consider prerequisites that still exist (deleted ones are satisfied).
+  const existing = await findCoursesByIds(lmsId, prereqIds);
+  const lockedBy = [];
+
+  for (const prereq of existing) {
+    const progress = await findProgress(lmsId, studentId, prereq._id);
+    if (!progress || progress.completed !== true) {
+      lockedBy.push({ courseId: String(prereq._id), title: prereq.Title });
+    }
+  }
+
+  return { locked: lockedBy.length > 0, lockedBy };
+};
+
 module.exports = {
   isActive,
   loadActiveEnrollments,
   canAccessCourse,
-  listAccessibleCourses
+  listAccessibleCourses,
+  resolveCourseAccessStates,
+  resolveCoursePrerequisites
 };

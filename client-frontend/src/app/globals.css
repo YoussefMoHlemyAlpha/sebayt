@@ -1903,3 +1903,22 @@ a.site-course-card, a.site-category-card { text-decoration: none; color: inherit
   .site-detail, .site-cart-layout { grid-template-columns: 1fr; }
   .site-detail-aside { position: static; }
 }
+
+/* ───────────────────────────────────────────────────────────
+   Expiry / extension UI (Feature 2)
+   ─────────────────────────────────────────────────────────── */
+
+.site-learn-card-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--site-border);
+}
+.site-ext-status {
+  font-size: 0.82rem;
+  color: var(--site-text-muted);
+}
+.site-ext-status[data-status="APPROVED"] { color: var(--site-primary-deep); }
+.site-ext-status[data-status="DISAPPROVED"] { color: #b91c1c; }
+.site-ext-form { display: grid; gap: 0.5rem; margin-top: 0.5rem; }

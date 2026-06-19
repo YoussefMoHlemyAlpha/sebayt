@@ -17,10 +17,12 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const connectDatabase = require('../config/database');
 const { seedPaymentGateways } = require('./paymentGateways.seeder');
+const { seedCourseAuthoring } = require('./backfillCourseAuthoring.seeder');
 
 // Ordered list of seeders that must run before the platform is usable.
 const seeders = [
-  { name: 'Payment gateways', run: seedPaymentGateways }
+  { name: 'Payment gateways', run: seedPaymentGateways },
+  { name: 'Course authoring backfill (status + stable section ids)', run: seedCourseAuthoring }
 ];
 
 const run = async () => {

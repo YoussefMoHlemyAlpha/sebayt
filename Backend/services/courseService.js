@@ -13,6 +13,16 @@ const { Instructor } = require('../models/instructor');
 const { CertificateTemplate } = require('../models/certificateTemplate');
 const { findMediaFileById, findMediaFilesByLMS } = require('../models/mediaFileModel');
 const { findQuizById, findQuizzesByLMS } = require('../models/quizModel');
+const { findLmsConfigurationById } = require('../models/lmsConfiguration');
+const {
+  findMonetizationPlansByAsset,
+  findAllPlansByAsset,
+  deletePlansByAsset
+} = require('../models/monetizationPlan');
+const { countEnrollmentsByAsset } = require('../models/enrollment');
+const { countIssuedCertificatesByCourse } = require('../models/issuedCertificate');
+const { countTransactionsByPlans } = require('../models/studentTransaction');
+const { isCommerceEnabled } = require('../utils/commerce');
 const { getMembershipContext, requirePermission } = require('./accessService');
 
 const SECTION_TYPES = ['Video', 'Content', 'Quiz'];
@@ -29,6 +39,7 @@ const serializeCourse = (course) => {
   return {
     id: course._id,
     lmsId: course.LMS_ID,
+    status: course.status || 'Draft',
     title: course.Title,
     thumbnail: course.Thumbnail || '',
     dateAdded: course.Date_added,
@@ -45,11 +56,12 @@ const serializeCourse = (course) => {
       certificateTemplate && certificateTemplate.Name ? certificateTemplate.Name : '',
     prerequisites: (course.Prerequisites || []).map((item) => String(item)),
     sections: (course.Sections || []).map((section) => ({
+      id: String(section._id),
       sectionTitle: section.Section_Title,
       sectionType: section.Section_Type,
       resourceId: section.Resource_ID ? String(section.Resource_ID) : '',
       sectionPrerequisites: (section.Section_Prerequisites || []).map((prereq) => ({
-        sectionId: prereq.section_id,
+        sectionId: prereq.section_id ? String(prereq.section_id) : '',
         percentageOfCompletion: prereq.Precentage_Of_Completion
       }))
     }))
@@ -62,22 +74,37 @@ const assertValidObjectId = (value, label) => {
   }
 };
 
+// Coerce a client-supplied section id (24-hex or ObjectId) into an ObjectId,
+// generating a fresh one when absent so new sections get a stable identity.
+const resolveSectionId = (value) => {
+  if (value && mongoose.Types.ObjectId.isValid(value)) {
+    return new mongoose.Types.ObjectId(value);
+  }
+  return new mongoose.Types.ObjectId();
+};
+
 const normalizeSections = (sections) => {
   if (!Array.isArray(sections)) {
     return [];
   }
 
   return sections.map((section) => ({
+    _id: resolveSectionId(section.id || section._id),
     Section_Title: String(section.sectionTitle || section.Section_Title || '').trim(),
     Section_Type: section.sectionType || section.Section_Type,
     Resource_ID: section.resourceId || section.Resource_ID || undefined,
     Section_Prerequisites: (section.sectionPrerequisites || section.Section_Prerequisites || []).map(
-      (prereq) => ({
-        section_id: Number(prereq.sectionId ?? prereq.section_id),
-        Precentage_Of_Completion: Number(
-          prereq.percentageOfCompletion ?? prereq.Precentage_Of_Completion ?? 0
-        )
-      })
+      (prereq) => {
+        const rawId = prereq.sectionId ?? prereq.section_id;
+        return {
+          section_id: rawId && mongoose.Types.ObjectId.isValid(rawId)
+            ? new mongoose.Types.ObjectId(rawId)
+            : rawId,
+          Precentage_Of_Completion: Number(
+            prereq.percentageOfCompletion ?? prereq.Precentage_Of_Completion ?? 0
+          )
+        };
+      }
     )
   }));
 };
@@ -126,6 +153,13 @@ const validateSectionResources = async (lmsId, sections) => {
 };
 
 const validateSections = (sections) => {
+  // Map each section's stable id → its position + type, used to validate that a
+  // prerequisite refers to an EARLIER sibling and to enforce the FR-07 rule.
+  const sectionById = new Map();
+  sections.forEach((section, index) => {
+    sectionById.set(String(section._id), { index, type: section.Section_Type });
+  });
+
   sections.forEach((section, index) => {
     if (!section.Section_Title) {
       throw createError(400, `Section ${index + 1} requires a title`);
@@ -140,27 +174,35 @@ const validateSections = (sections) => {
     }
 
     (section.Section_Prerequisites || []).forEach((prereq) => {
-      if (Number.isNaN(prereq.section_id)) {
-        throw createError(400, `Section ${index + 1} has an invalid section prerequisite`);
-      }
+      const refId = prereq.section_id ? String(prereq.section_id) : '';
+      const target = sectionById.get(refId);
 
-      if (prereq.section_id < 0 || prereq.section_id >= sections.length) {
+      if (!target) {
         throw createError(400, `Section ${index + 1} references a section that does not exist`);
       }
 
-      if (prereq.section_id >= index) {
+      if (target.index >= index) {
         throw createError(
           400,
           `Section ${index + 1} cannot require a section at the same position or after it`
         );
       }
 
-      const percentage = prereq.Precentage_Of_Completion;
+      const percentage = Number(prereq.Precentage_Of_Completion);
 
       if (Number.isNaN(percentage) || percentage < 0 || percentage > 100) {
         throw createError(
           400,
           `Section ${index + 1} prerequisite completion must be between 0 and 100`
+        );
+      }
+
+      // Decision 21(b) / FR-07 — Content (PDF/PPT) has no meaningful watch %, so a
+      // completion threshold on a Content prerequisite is rejected.
+      if (target.type === 'Content' && percentage > 0) {
+        throw createError(
+          400,
+          `Section ${index + 1} cannot set a completion percentage on a Content-type prerequisite`
         );
       }
     });
@@ -186,6 +228,34 @@ const validatePrerequisites = async (lmsId, prerequisiteIds, courseId) => {
 
   if (existingCourses.length !== uniqueIds.length) {
     throw createError(400, 'One or more prerequisite courses were not found in this LMS');
+  }
+
+  // Decision 20 edge — reject prerequisite CYCLES (A→B→A), not just self-refs.
+  // Only reachable when editing an existing course (a brand-new course cannot yet
+  // be anyone's prerequisite). Walk each proposed prereq's transitive prereqs and
+  // fail if the walk reaches this course.
+  if (courseId) {
+    const all = await findCoursesByLMS(lmsId);
+    const prereqGraph = new Map(
+      all.map((c) => [String(c._id), (c.Prerequisites || []).map(String)])
+    );
+    // Apply the proposed change to the graph copy for this course.
+    prereqGraph.set(String(courseId), uniqueIds);
+
+    const target = String(courseId);
+    const seen = new Set();
+    const stack = [...uniqueIds];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (node === target) {
+        throw createError(400, 'Prerequisites cannot form a cycle');
+      }
+      if (seen.has(node)) {
+        continue;
+      }
+      seen.add(node);
+      (prereqGraph.get(node) || []).forEach((next) => stack.push(next));
+    }
   }
 };
 
@@ -317,6 +387,138 @@ const updateCourseForLms = async (adminId, lmsId, courseId, payload) => {
   return serializeCourse(updated);
 };
 
+const COURSE_STATUSES = ['Draft', 'Published', 'Archived'];
+
+// Non-throwing variant of validateSectionResources — collects per-section
+// failures so the publish modal can list everything that's wrong at once.
+const collectResourceFailures = async (lmsId, sections) => {
+  const failures = [];
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index];
+
+    if (!section.Resource_ID) {
+      failures.push(`Section ${index + 1} ("${section.Section_Title}") has no resource`);
+      continue;
+    }
+
+    if (section.Section_Type === 'Quiz') {
+      const quiz = await findQuizById(lmsId, section.Resource_ID);
+      if (!quiz) {
+        failures.push(`Section ${index + 1} references a quiz that no longer exists`);
+      }
+      continue;
+    }
+
+    const mediaFile = await findMediaFileById(lmsId, section.Resource_ID);
+    if (!mediaFile) {
+      failures.push(`Section ${index + 1} references a media file that no longer exists`);
+      continue;
+    }
+    const expectedType = SECTION_MEDIA_TYPES[section.Section_Type];
+    if (expectedType && mediaFile.File_Type !== expectedType) {
+      failures.push(
+        `Section ${index + 1} requires a ${expectedType} file but is linked to a ${mediaFile.File_Type} file`
+      );
+    }
+  }
+  return failures;
+};
+
+// Decision 17 — the validity checks a course must pass before it can be Published.
+const getCoursePublishChecks = async (lmsId, course) => {
+  const checks = [];
+  const sections = course.Sections || [];
+
+  checks.push({
+    key: 'sections',
+    label: 'Has at least one section',
+    ok: sections.length >= 1,
+    message: sections.length >= 1 ? '' : 'Add at least one section to the course'
+  });
+
+  checks.push({
+    key: 'category',
+    label: 'Has a category',
+    ok: Boolean(course.Category_ID),
+    message: course.Category_ID ? '' : 'Assign a category before publishing'
+  });
+
+  const resourceFailures = await collectResourceFailures(lmsId, sections);
+  checks.push({
+    key: 'resources',
+    label: 'Every section has a valid resource',
+    ok: resourceFailures.length === 0,
+    message: resourceFailures.join('; ')
+  });
+
+  const lms = await findLmsConfigurationById(lmsId);
+  if (isCommerceEnabled(lms)) {
+    const plans = await findMonetizationPlansByAsset(lmsId, 'Course', course._id);
+    checks.push({
+      key: 'plan',
+      label: 'Has at least one active pricing plan',
+      ok: (plans || []).length >= 1,
+      message: (plans || []).length >= 1 ? '' : 'Add an active pricing plan (Pricing & Plans)'
+    });
+  }
+
+  return checks;
+};
+
+const getCoursePublishStatus = async (adminId, lmsId, courseId) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+  assertValidObjectId(courseId, 'Course id');
+  await getMembershipContext(adminId, lmsId);
+
+  const course = await findCourseById(lmsId, courseId);
+  if (!course) {
+    throw createError(404, 'Course was not found');
+  }
+
+  const checks = await getCoursePublishChecks(lmsId, course);
+  // Decision 18 — number of enrolled students, used to warn before destructive edits.
+  const enrolledCount = await countEnrollmentsByAsset(lmsId, 'Course', courseId);
+  return {
+    status: course.status || 'Draft',
+    checks,
+    publishable: checks.every((c) => c.ok),
+    enrolledCount
+  };
+};
+
+// Decision 17 — move a course between Draft / Published / Archived.
+const setCourseStatus = async (adminId, lmsId, courseId, nextStatus) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+  assertValidObjectId(courseId, 'Course id');
+
+  if (!COURSE_STATUSES.includes(nextStatus)) {
+    throw createError(400, 'Invalid course status');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_courses');
+
+  const course = await findCourseById(lmsId, courseId);
+  if (!course) {
+    throw createError(404, 'Course was not found');
+  }
+
+  // Publishing (from Draft or Archived) must pass the validity checks.
+  if (nextStatus === 'Published') {
+    const checks = await getCoursePublishChecks(lmsId, course);
+    const failing = checks.filter((c) => !c.ok);
+    if (failing.length > 0) {
+      throw createError(422, 'Course does not meet the publishing requirements', { checks });
+    }
+  }
+
+  const updated = await updateCourse(lmsId, courseId, { status: nextStatus });
+  return serializeCourse(updated);
+};
+
 const deleteCourseForLms = async (adminId, lmsId, courseId) => {
   if (!lmsId) {
     throw createError(400, 'lmsId is required');
@@ -325,11 +527,38 @@ const deleteCourseForLms = async (adminId, lmsId, courseId) => {
   assertValidObjectId(courseId, 'Course id');
   await requirePermission(adminId, lmsId, 'manage_courses');
 
-  const deleted = await deleteCourse(lmsId, courseId);
+  const course = await findCourseById(lmsId, courseId);
+  if (!course) {
+    throw createError(404, 'Course was not found');
+  }
 
+  // Decision 19 — hard-delete only an unused Draft. Anything with history
+  // (enrollments, transactions, or issued certificates) is Archive-only.
+  if ((course.status || 'Draft') !== 'Draft') {
+    throw createError(409, 'Only Draft courses can be deleted — archive this course instead');
+  }
+
+  const plans = await findAllPlansByAsset(lmsId, 'Course', courseId);
+  const planIds = plans.map((p) => p._id);
+  const [enrollments, certificates, transactions] = await Promise.all([
+    countEnrollmentsByAsset(lmsId, 'Course', courseId),
+    countIssuedCertificatesByCourse(lmsId, courseId),
+    countTransactionsByPlans(lmsId, planIds)
+  ]);
+
+  if (enrollments > 0 || certificates > 0 || transactions > 0) {
+    throw createError(
+      409,
+      'This course has enrollment, transaction, or certificate history — archive it instead of deleting'
+    );
+  }
+
+  // Safe to remove: drop the course and clean up its (unused) pricing plans.
+  const deleted = await deleteCourse(lmsId, courseId);
   if (!deleted) {
     throw createError(404, 'Course was not found');
   }
+  await deletePlansByAsset(lmsId, 'Course', courseId);
 
   return { id: deleted._id };
 };
@@ -389,5 +618,10 @@ module.exports = {
   createCourseForLms,
   updateCourseForLms,
   deleteCourseForLms,
-  getCourseFormOptions
+  setCourseStatus,
+  getCoursePublishStatus,
+  getCourseFormOptions,
+  // exported for unit tests (pure, no DB)
+  normalizeSections,
+  validateSections
 };

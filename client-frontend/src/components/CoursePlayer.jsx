@@ -9,6 +9,8 @@ import {
   submitQuiz
 } from '@/lib/api';
 import { assetUrl } from '@/lib/theme';
+import { renewHref } from '@/lib/format';
+import ExtensionRequest from '@/components/ExtensionRequest';
 
 function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
   const [phase, setPhase] = useState('idle'); // idle | answering | result
@@ -22,7 +24,7 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
     setBusy(true);
     setError('');
     try {
-      const data = await startQuiz(tenant, token, courseId, section.index);
+      const data = await startQuiz(tenant, token, courseId, section.id);
       setAttempt(data);
       setAnswers({});
       setPhase('answering');
@@ -41,7 +43,7 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
         submissionId: attempt.submissionId,
         answers: Object.entries(answers).map(([question_id, answer]) => ({ question_id, answer }))
       };
-      const data = await submitQuiz(tenant, token, courseId, section.index, payload);
+      const data = await submitQuiz(tenant, token, courseId, section.id, payload);
       setResult(data);
       setPhase('result');
       onCompleted();
@@ -153,7 +155,7 @@ function SectionContent({ tenant, token, courseId, section, reload }) {
     setBusy(true);
     setError('');
     try {
-      await updateSectionProgress(tenant, token, courseId, section.index, { percent });
+      await updateSectionProgress(tenant, token, courseId, section.id, { percent });
       await reload();
     } catch (e) {
       setError(e.message || 'Could not save progress');
@@ -253,7 +255,38 @@ export default function CoursePlayer({ tenant, token, courseId }) {
     return <main className="site-learn"><p className="site-progress-label">Loading…</p></main>;
   }
 
+  // Decision 20 — the whole course is gated until its prerequisites are completed.
+  const prereqLock = course.prerequisiteLock;
+  if (prereqLock && prereqLock.locked) {
+    return (
+      <main className="site-learn">
+        <div className="site-learn-head">
+          <Link href="/learn" className="site-auth-back">← My learning</Link>
+          <h1>{course.title}</h1>
+        </div>
+        <div className="site-diff-block" role="status">
+          <strong>🔒 Complete the prerequisite course{prereqLock.lockedBy.length > 1 ? 's' : ''} to unlock this course.</strong>
+          <p className="site-progress-label">
+            You already have access — finish the course{prereqLock.lockedBy.length > 1 ? 's' : ''} below first.
+          </p>
+          <div className="site-buybox-actions">
+            {prereqLock.lockedBy.map((req) => (
+              <Link
+                key={req.courseId}
+                href={`/learn/${encodeURIComponent(req.courseId)}`}
+                className="site-button site-button-primary"
+              >
+                Go to “{req.title}”
+              </Link>
+            ))}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const active = course.sections[activeIndex];
+  const expired = course.accessState === 'expired';
 
   return (
     <main className="site-learn">
@@ -276,12 +309,32 @@ export default function CoursePlayer({ tenant, token, courseId }) {
         </div>
       </div>
 
+      {expired ? (
+        <div className="site-diff-block" role="status">
+          <strong>Your access has expired — your progress is saved.</strong>
+          <p className="site-progress-label">Renew to unlock the content and pick up where you left off.</p>
+          <div className="site-buybox-actions">
+            <Link
+              href={renewHref({ via: course.renew && course.renew.via, courseId, assetId: course.renew && course.renew.assetId })}
+              className="site-button site-button-primary"
+            >
+              Renew to continue
+            </Link>
+            <ExtensionRequest
+              tenant={tenant}
+              token={token}
+              enrollmentId={course.renew && course.renew.enrollmentId}
+            />
+          </div>
+        </div>
+      ) : null}
+
       <div className="site-player">
         <aside className="site-player-aside">
           <h2>Course content</h2>
           {course.sections.map((section) => (
             <button
-              key={section.index}
+              key={section.id}
               type="button"
               className="site-section-item"
               aria-current={section.index === activeIndex}

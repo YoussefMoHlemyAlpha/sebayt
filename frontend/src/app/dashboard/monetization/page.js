@@ -298,6 +298,11 @@ export default function MonetizationPage() {
                 <select value={form.policyType} onChange={(e) => setForm((p) => ({ ...p, policyType: e.target.value }))} className={inputClassName}>
                   {POLICY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
+                {form.policyType === 'LIFETIME' && (form.asset_type === 'Category' || form.asset_type === 'Platform') ? (
+                  <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                    Heads up: a lifetime {form.asset_type} plan means students keep access to all current <em>and future</em> content forever for one payment. Consider a timed plan instead.
+                  </p>
+                ) : null}
               </div>
 
               {form.policyType === 'EXPIRES_AFTER_X' ? (

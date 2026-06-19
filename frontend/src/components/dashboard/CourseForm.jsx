@@ -12,7 +12,13 @@ const SECTION_MEDIA_TYPES = {
   Content: 'Content'
 };
 
+// Stable 24-hex id so a section's identity (and the prerequisite links pointing
+// at it) survive reordering/deletion — matches the backend ObjectId format.
+const makeSectionId = () =>
+  Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
 const emptySection = () => ({
+  id: makeSectionId(),
   sectionTitle: '',
   sectionType: 'Video',
   resourceId: '',
@@ -25,7 +31,8 @@ export default function CourseForm({
   formOptions,
   onSubmit,
   submitLabel,
-  cancelHref
+  cancelHref,
+  enrolledCount = 0
 }) {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -53,9 +60,12 @@ export default function CourseForm({
     }
   });
 
+  // keyName '_rhfId' so react-hook-form's internal key does not clobber our
+  // section `id` field (its default keyName is 'id').
   const { fields, append, remove, move } = useFieldArray({
     control,
-    name: 'sections'
+    name: 'sections',
+    keyName: '_rhfId'
   });
 
   const watchedSections = watch('sections');
@@ -105,6 +115,19 @@ export default function CourseForm({
     setValue('prerequisites', next);
   };
 
+  const removeSection = (index) => {
+    // Decision 18 — warn before a destructive edit when students are enrolled.
+    if (
+      enrolledCount > 0 &&
+      !window.confirm(
+        `${enrolledCount} student(s) are enrolled. Removing this section drops their progress for it. Continue?`
+      )
+    ) {
+      return;
+    }
+    remove(index);
+  };
+
   const submitForm = async (values) => {
     setSubmitting(true);
     setSubmitError('');
@@ -119,15 +142,24 @@ export default function CourseForm({
         instructorId: values.instructorId || undefined,
         certificateTemplateId: values.certificateTemplateId || undefined,
         prerequisites: values.prerequisites || [],
-        sections: (values.sections || []).map((section) => ({
-          sectionTitle: section.sectionTitle,
-          sectionType: section.sectionType,
-          resourceId: section.resourceId || undefined,
-          sectionPrerequisites: (section.sectionPrerequisites || []).map((prereq) => ({
-            sectionId: Number(prereq.sectionId),
-            percentageOfCompletion: Number(prereq.percentageOfCompletion)
-          }))
-        }))
+        sections: (values.sections || []).map((section) => {
+          const byId = new Map((values.sections || []).map((s) => [String(s.id), s]));
+          return {
+            id: section.id,
+            sectionTitle: section.sectionTitle,
+            sectionType: section.sectionType,
+            resourceId: section.resourceId || undefined,
+            sectionPrerequisites: (section.sectionPrerequisites || []).map((prereq) => {
+              const refSection = byId.get(String(prereq.sectionId));
+              // FR-07 — Content prerequisites carry no completion percentage.
+              const isContent = refSection && refSection.sectionType === 'Content';
+              return {
+                sectionId: String(prereq.sectionId),
+                percentageOfCompletion: isContent ? 0 : Number(prereq.percentageOfCompletion) || 0
+              };
+            })
+          };
+        })
       });
     } catch (error) {
       setSubmitError(error.message || 'Could not save course');
@@ -142,6 +174,13 @@ export default function CourseForm({
 
   return (
     <form onSubmit={handleSubmit(submitForm)} className="space-y-8">
+      {enrolledCount > 0 ? (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          {enrolledCount} student(s) are enrolled. Edits apply immediately — adding or removing
+          sections re-computes their completion.
+        </p>
+      ) : null}
+
       <section className="glass-panel rounded-2xl p-6">
         <h2 className="font-display text-xl font-bold text-white">Basic information</h2>
         <p className="mt-1 text-sm text-gray-400">Title, description, and thumbnail for the course.</p>
@@ -222,6 +261,7 @@ export default function CourseForm({
                 </option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-gray-500">Required to publish to the storefront.</p>
           </div>
 
           <div>
@@ -257,7 +297,7 @@ export default function CourseForm({
       <section className="glass-panel rounded-2xl p-6">
         <h2 className="font-display text-xl font-bold text-white">Course prerequisites</h2>
         <p className="mt-1 text-sm text-gray-400">
-          Students must complete these courses before enrolling in this one.
+          Students must complete these courses before they can start this one.
         </p>
 
         {prerequisiteCourseOptions.length === 0 ? (
@@ -310,18 +350,19 @@ export default function CourseForm({
         <div className="mt-5 space-y-5">
           {fields.map((field, index) => (
             <SectionEditor
-              key={field.id}
+              key={field._rhfId}
               index={index}
               totalSections={fields.length}
               register={register}
               control={control}
               inputClassName={inputClassName}
               watchedSection={watchedSections?.[index]}
+              allSections={watchedSections || []}
               mediaFiles={formOptions?.mediaFiles || []}
               quizzes={formOptions?.quizzes || []}
               onMoveUp={() => move(index, index - 1)}
               onMoveDown={() => move(index, index + 1)}
-              onRemove={() => remove(index)}
+              onRemove={() => removeSection(index)}
             />
           ))}
         </div>
@@ -352,6 +393,7 @@ function SectionEditor({
   control,
   inputClassName,
   watchedSection,
+  allSections,
   mediaFiles,
   quizzes,
   onMoveUp,
@@ -374,13 +416,23 @@ function SectionEditor({
   );
   const resourceOptions = isQuizSection ? quizzes : filteredMediaFiles;
 
-  const previousSectionOptions = Array.from({ length: index }, (_, sectionIndex) => ({
-    value: sectionIndex,
-    label: `Section ${sectionIndex + 1}`
+  // A prerequisite may only reference an EARLIER section, addressed by its
+  // stable id (not array index).
+  const previousSectionOptions = allSections.slice(0, index).map((section, sectionIndex) => ({
+    value: section.id,
+    label: section.sectionTitle
+      ? `Section ${sectionIndex + 1} — ${section.sectionTitle}`
+      : `Section ${sectionIndex + 1}`,
+    type: section.sectionType
   }));
+
+  const sectionTypeById = new Map(allSections.map((s) => [String(s.id), s.sectionType]));
 
   return (
     <div className="rounded-xl border border-brand-blue-lighter/70 bg-brand-blue/35 p-5">
+      {/* Hidden — keep the stable section id in form state and submitted payload. */}
+      <input type="hidden" {...register(`sections.${index}.id`)} />
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-display text-lg font-semibold text-white">Section {index + 1}</h3>
         <div className="flex gap-2">
@@ -468,7 +520,7 @@ function SectionEditor({
             disabled={previousSectionOptions.length === 0}
             onClick={() =>
               appendPrerequisite({
-                sectionId: previousSectionOptions[0]?.value ?? 0,
+                sectionId: previousSectionOptions[0]?.value ?? '',
                 percentageOfCompletion: 100
               })
             }
@@ -482,45 +534,57 @@ function SectionEditor({
           <p className="text-xs text-gray-500">No section prerequisites.</p>
         ) : (
           <div className="space-y-2">
-            {prerequisiteFields.map((prereqField, prereqIndex) => (
-              <div key={prereqField.id} className="flex flex-wrap items-end gap-2">
-                <div className="min-w-[10rem] flex-1">
-                  <label className="mb-1 block text-xs text-gray-400">Requires section</label>
-                  <select
-                    {...register(`sections.${index}.sectionPrerequisites.${prereqIndex}.sectionId`, {
-                      valueAsNumber: true
-                    })}
-                    className={inputClassName}
+            {prerequisiteFields.map((prereqField, prereqIndex) => {
+              const refId = watchedSection?.sectionPrerequisites?.[prereqIndex]?.sectionId;
+              const refIsContent = sectionTypeById.get(String(refId)) === 'Content';
+              return (
+                <div key={prereqField.id} className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[10rem] flex-1">
+                    <label className="mb-1 block text-xs text-gray-400">Requires section</label>
+                    <select
+                      {...register(`sections.${index}.sectionPrerequisites.${prereqIndex}.sectionId`)}
+                      className={inputClassName}
+                    >
+                      {previousSectionOptions.map((option) => (
+                        <option key={option.value} value={option.value} className="bg-brand-blue">
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {/* FR-07 — Content has no watch %, so the threshold is hidden. */}
+                  {refIsContent ? (
+                    <div className="w-32">
+                      <label className="mb-1 block text-xs text-gray-400">Completion</label>
+                      <p className="rounded-lg border border-brand-blue-lighter/70 bg-brand-blue/40 px-3 py-2.5 text-xs text-gray-400">
+                        On open
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="w-32">
+                      <label className="mb-1 block text-xs text-gray-400">Completion %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        {...register(
+                          `sections.${index}.sectionPrerequisites.${prereqIndex}.percentageOfCompletion`,
+                          { valueAsNumber: true }
+                        )}
+                        className={inputClassName}
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removePrerequisite(prereqIndex)}
+                    className="rounded-lg border border-red-500/30 px-3 py-2.5 text-xs text-red-300"
                   >
-                    {previousSectionOptions.map((option) => (
-                      <option key={option.value} value={option.value} className="bg-brand-blue">
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    Remove
+                  </button>
                 </div>
-                <div className="w-32">
-                  <label className="mb-1 block text-xs text-gray-400">Completion %</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    {...register(
-                      `sections.${index}.sectionPrerequisites.${prereqIndex}.percentageOfCompletion`,
-                      { valueAsNumber: true }
-                    )}
-                    className={inputClassName}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removePrerequisite(prereqIndex)}
-                  className="rounded-lg border border-red-500/30 px-3 py-2.5 text-xs text-red-300"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

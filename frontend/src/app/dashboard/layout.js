@@ -25,6 +25,7 @@ const navItems = [
   { label: 'Pricing & Plans', href: '/dashboard/monetization' },
   { label: 'Coupons', href: '/dashboard/coupons' },
   { label: 'Transactions', href: '/dashboard/transactions' },
+  { label: 'Extension Requests', href: '/dashboard/extension-requests' },
   { label: 'Payments', href: '/dashboard/payments' },
   { label: 'Website Design', href: '/dashboard/settings' }
 ];

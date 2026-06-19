@@ -146,21 +146,30 @@ export const getCourseForLearning = (tenant, token, courseId) =>
     headers: authHeaders(token)
   });
 
-export const updateSectionProgress = (tenant, token, courseId, sectionIndex, payload) =>
+export const updateSectionProgress = (tenant, token, courseId, sectionId, payload) =>
   request(
-    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/progress`),
+    tenantPath(
+      tenant,
+      `/courses/${encodeURIComponent(courseId)}/sections/${encodeURIComponent(sectionId)}/progress`
+    ),
     { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload || {}) }
   );
 
-export const startQuiz = (tenant, token, courseId, sectionIndex) =>
+export const startQuiz = (tenant, token, courseId, sectionId) =>
   request(
-    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/quiz/start`),
+    tenantPath(
+      tenant,
+      `/courses/${encodeURIComponent(courseId)}/sections/${encodeURIComponent(sectionId)}/quiz/start`
+    ),
     { method: 'POST', headers: authHeaders(token) }
   );
 
-export const submitQuiz = (tenant, token, courseId, sectionIndex, payload) =>
+export const submitQuiz = (tenant, token, courseId, sectionId, payload) =>
   request(
-    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/quiz/submit`),
+    tenantPath(
+      tenant,
+      `/courses/${encodeURIComponent(courseId)}/sections/${encodeURIComponent(sectionId)}/quiz/submit`
+    ),
     { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload) }
   );
 
@@ -274,5 +283,17 @@ export const enrollFree = (tenant, token, monetizationPlanId) =>
 
 export const getOrders = (tenant, token) =>
   request(tenantPath(tenant, '/me/orders'), { headers: authHeaders(token) });
+
+// ── Access extension requests (Feature 2, Decision 14) ──
+
+export const requestExtension = (tenant, token, enrollmentId, message) =>
+  request(tenantPath(tenant, `/enrollments/${encodeURIComponent(enrollmentId)}/request-extension`), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ enrollmentId, message })
+  });
+
+export const getMyExtensionRequests = (tenant, token) =>
+  request(tenantPath(tenant, '/me/extension-requests'), { headers: authHeaders(token) });
 
 export { API_BASE_URL, request };

@@ -300,6 +300,31 @@ async function testBuyEligibility() {
   assert.strictEqual(r.state, 'none', 'Anonymous visitor → none');
 }
 
+// ── Extension eligibility window (Decision 14) ──
+
+function testExtensionWindow() {
+  console.log('  ✓ Extension eligibility window tests');
+
+  const { checkExtensionWindow } = require('../services/extensionRequestService');
+  const now = new Date('2026-06-19T00:00:00Z').getTime();
+  const day = 24 * 60 * 60 * 1000;
+
+  // Lifetime (null expiry) → not eligible.
+  assert.strictEqual(checkExtensionWindow(null, now).reason, 'lifetime', 'null expiry → lifetime');
+
+  // Expiring in 10 days (within 14) → eligible.
+  assert.strictEqual(checkExtensionWindow(new Date(now + 10 * day), now).eligible, true, '10 days out → eligible');
+
+  // Expiring in 20 days (> 14) → too early.
+  assert.strictEqual(checkExtensionWindow(new Date(now + 20 * day), now).reason, 'too_early', '20 days out → too early');
+
+  // Expired 10 days ago (within 30) → eligible.
+  assert.strictEqual(checkExtensionWindow(new Date(now - 10 * day), now).eligible, true, 'expired 10 days ago → eligible');
+
+  // Expired 40 days ago (> 30) → window closed.
+  assert.strictEqual(checkExtensionWindow(new Date(now - 40 * day), now).reason, 'window_closed', 'expired 40 days ago → closed');
+}
+
 // ── Run all tests ──
 
 async function runAll() {
@@ -314,6 +339,7 @@ async function runAll() {
     testIdempotencyLogic();
     testCommerceFlag();
     await testBuyEligibility();
+    testExtensionWindow();
 
     console.log('\n✅ All tests passed!\n');
     process.exit(0);

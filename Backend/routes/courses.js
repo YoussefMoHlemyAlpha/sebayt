@@ -7,6 +7,8 @@ const {
   createCourseForLms,
   updateCourseForLms,
   deleteCourseForLms,
+  setCourseStatus,
+  getCoursePublishStatus,
   getCourseFormOptions
 } = require('../services/courseService');
 
@@ -60,6 +62,29 @@ router.put('/:id', requireAuth, async (req, res, next) => {
   try {
     const { lmsId, ...payload } = req.body || {};
     const data = await updateCourseForLms(req.adminId, lmsId, req.params.id, payload);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/courses/:id/publish-checks?lmsId=... — status + validity checks for the modal
+router.get('/:id/publish-checks', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getCoursePublishStatus(req.adminId, req.query.lmsId, req.params.id);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/courses/:id/status — Draft / Published / Archived (Decision 17)
+router.patch('/:id/status', requireAuth, async (req, res, next) => {
+  try {
+    const { lmsId, status } = req.body || {};
+    const data = await setCourseStatus(req.adminId, lmsId, req.params.id, status);
 
     res.json({ success: true, data });
   } catch (error) {

@@ -54,6 +54,12 @@ const findEnrollmentsByPlan = async (lmsId, studentId, monetizationPlanId) => {
   });
 };
 
+// Count enrollments granted directly by a specific asset (e.g. a Course) —
+// used by the course delete-guard (Decision 19) to detect history.
+const countEnrollmentsByAsset = async (lmsId, assetType, assetId) => {
+  return Enrollment.countDocuments({ LMS_ID: lmsId, asset_type: assetType, asset_id: assetId });
+};
+
 // Force an enrollment to be expired (refund revocation). Setting Expires_At to a
 // past date makes courseAccessService.isActive return false while keeping the
 // enrollment + progress on record (audit-friendly).
@@ -70,5 +76,6 @@ module.exports = {
   updateEnrollmentExpiresAt,
   deleteEnrollmentsByStudent,
   findEnrollmentsByPlan,
+  countEnrollmentsByAsset,
   expireEnrollment
 };

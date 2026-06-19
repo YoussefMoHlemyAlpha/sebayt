@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useDashboard } from '../DashboardContext';
-import { deleteCourse, getCourses } from '@/lib/api';
+import { deleteCourse, getCourses, setCourseStatus } from '@/lib/api';
 
 const formatDate = (value) => {
   if (!value) {
@@ -15,6 +15,15 @@ const formatDate = (value) => {
     month: 'short',
     day: 'numeric'
   });
+};
+
+const STATUS_BADGE = {
+  Published:
+    'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300',
+  Draft:
+    'rounded-full border border-brand-blue-lighter bg-brand-blue-lighter/40 px-2.5 py-1 text-xs font-medium text-gray-300',
+  Archived:
+    'rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300'
 };
 
 export default function CoursesPage() {
@@ -29,6 +38,9 @@ export default function CoursesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  // { title, checks: [{ key, label, ok, message }] }
+  const [publishModal, setPublishModal] = useState(null);
 
   const loadCourses = useCallback(async () => {
     if (!lmsId) {
@@ -52,16 +64,35 @@ export default function CoursesPage() {
     loadCourses();
   }, [loadCourses]);
 
-  const handleDelete = async (courseId, title) => {
-    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) {
-      return;
-    }
-
-    setDeletingId(courseId);
+  const handleStatus = async (course, nextStatus) => {
+    setBusyId(course.id);
     setError('');
 
     try {
-      await deleteCourse(lmsId, courseId);
+      await setCourseStatus(lmsId, course.id, nextStatus);
+      await loadCourses();
+    } catch (statusError) {
+      if (statusError.checks) {
+        // Publish blocked — show the failing validity checks (Decision 17).
+        setPublishModal({ title: course.title, checks: statusError.checks });
+      } else {
+        setError(statusError.message || 'Failed to update course status');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (course) => {
+    if (!window.confirm(`Delete "${course.title}"? This cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingId(course.id);
+    setError('');
+
+    try {
+      await deleteCourse(lmsId, course.id);
       await loadCourses();
     } catch (deleteError) {
       setError(deleteError.message || 'Failed to delete course');
@@ -85,6 +116,9 @@ export default function CoursesPage() {
       </div>
     );
   }
+
+  const actionBtn =
+    'rounded-lg border border-brand-blue-lighter px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-brand-gold/50 hover:text-white disabled:opacity-60';
 
   return (
     <>
@@ -121,58 +155,145 @@ export default function CoursesPage() {
                 <tr>
                   <th className="px-5 py-3 font-medium">Thumbnail</th>
                   <th className="px-5 py-3 font-medium">Title</th>
+                  <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 font-medium">Category</th>
                   <th className="px-5 py-3 font-medium">Date added</th>
                   <th className="px-5 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {courses.map((course) => (
-                  <tr
-                    key={course.id}
-                    className="border-b border-brand-blue-lighter/40 last:border-b-0 hover:bg-brand-blue/30"
-                  >
-                    <td className="px-5 py-4">
-                      {course.thumbnail ? (
-                        <img
-                          src={course.thumbnail}
-                          alt=""
-                          className="h-12 w-20 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-12 w-20 items-center justify-center rounded-lg bg-brand-blue-lighter/50 text-xs text-gray-500">
-                          No image
+                {courses.map((course) => {
+                  const status = course.status || 'Draft';
+                  const busy = busyId === course.id;
+                  return (
+                    <tr
+                      key={course.id}
+                      className="border-b border-brand-blue-lighter/40 last:border-b-0 hover:bg-brand-blue/30"
+                    >
+                      <td className="px-5 py-4">
+                        {course.thumbnail ? (
+                          <img
+                            src={course.thumbnail}
+                            alt=""
+                            className="h-12 w-20 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-12 w-20 items-center justify-center rounded-lg bg-brand-blue-lighter/50 text-xs text-gray-500">
+                            No image
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 font-medium text-white">{course.title}</td>
+                      <td className="px-5 py-4">
+                        <span className={STATUS_BADGE[status] || STATUS_BADGE.Draft}>{status}</span>
+                      </td>
+                      <td className="px-5 py-4 text-gray-300">{course.categoryName || '—'}</td>
+                      <td className="px-5 py-4 text-gray-300">{formatDate(course.dateAdded)}</td>
+                      <td className="px-5 py-4">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {status !== 'Published' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleStatus(course, 'Published')}
+                              className="rounded-lg border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/10 disabled:opacity-60"
+                            >
+                              Publish
+                            </button>
+                          ) : null}
+                          {status === 'Published' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleStatus(course, 'Draft')}
+                              className={actionBtn}
+                            >
+                              Unpublish
+                            </button>
+                          ) : null}
+                          {status !== 'Archived' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleStatus(course, 'Archived')}
+                              className="rounded-lg border border-amber-500/30 px-3 py-1.5 text-xs font-medium text-amber-300 transition hover:bg-amber-500/10 disabled:opacity-60"
+                            >
+                              Archive
+                            </button>
+                          ) : null}
+                          <Link
+                            href={`/dashboard/courses/${course.id}/edit`}
+                            className={actionBtn}
+                          >
+                            Edit
+                          </Link>
+                          {status === 'Draft' ? (
+                            <button
+                              type="button"
+                              disabled={deletingId === course.id}
+                              onClick={() => handleDelete(course)}
+                              className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
+                            >
+                              {deletingId === course.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          ) : (
+                            <span
+                              title="Courses with enrollment or sales history can be archived but not deleted."
+                              className="cursor-help rounded-lg border border-brand-blue-lighter/40 px-3 py-1.5 text-xs font-medium text-gray-500"
+                            >
+                              Delete
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 font-medium text-white">{course.title}</td>
-                    <td className="px-5 py-4 text-gray-300">{course.categoryName || '—'}</td>
-                    <td className="px-5 py-4 text-gray-300">{formatDate(course.dateAdded)}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-2">
-                        <Link
-                          href={`/dashboard/courses/${course.id}/edit`}
-                          className="rounded-lg border border-brand-blue-lighter px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-brand-gold/50 hover:text-white"
-                        >
-                          Edit
-                        </Link>
-                        <button
-                          type="button"
-                          disabled={deletingId === course.id}
-                          onClick={() => handleDelete(course.id, course.title)}
-                          className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10 disabled:opacity-60"
-                        >
-                          {deletingId === course.id ? 'Deleting…' : 'Delete'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {publishModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="glass-panel w-full max-w-lg rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">
+              “{publishModal.title}” can’t be published yet
+            </h2>
+            <p className="mt-2 text-sm text-gray-400">
+              Resolve the following before publishing to the storefront:
+            </p>
+            <ul className="mt-4 space-y-2">
+              {publishModal.checks.map((check) => (
+                <li
+                  key={check.key}
+                  className={`flex items-start gap-2 text-sm ${
+                    check.ok ? 'text-emerald-300' : 'text-red-300'
+                  }`}
+                >
+                  <span>{check.ok ? '✓' : '✗'}</span>
+                  <span>
+                    {check.label}
+                    {!check.ok && check.message ? (
+                      <span className="block text-xs text-gray-400">{check.message}</span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPublishModal(null)}
+                className="btn-primary px-5 py-2 text-sm"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

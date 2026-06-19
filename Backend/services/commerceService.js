@@ -4,6 +4,7 @@ const {
   createMonetizationPlan: createPlan,
   findMonetizationPlansByLms,
   findMonetizationPlanById,
+  findMonetizationPlansByAsset,
   updateMonetizationPlanById
 } = require('../models/monetizationPlan');
 const { findCourseById } = require('../models/courseModel');
@@ -159,6 +160,14 @@ const createMonetizationPlan = async (adminId, lmsId, data) => {
     await verifyAssetOwnership(assetType, assetId, lmsId);
   }
 
+  // Decision 11 — reject a duplicate identical tier on this asset.
+  await assertNoDuplicateTier(
+    lmsId,
+    assetType,
+    assetType === 'Platform' ? null : assetId,
+    tierSignature(monetizationType, price, defaultPolicy && defaultPolicy.type ? defaultPolicy : null)
+  );
+
   const plan = await createPlan({
     LMS_ID: lmsId,
     asset_type: assetType,
@@ -171,6 +180,29 @@ const createMonetizationPlan = async (adminId, lmsId, data) => {
   });
 
   return serializePlan(plan);
+};
+
+// A canonical signature for a plan tier — used to detect confusing duplicates
+// (Decision 11: prevent two identical active tiers on one asset).
+const tierSignature = (monetizationType, price, policy) => {
+  const p = policy || {};
+  const policyType = p.type || 'LIFETIME';
+  const dur = policyType === 'EXPIRES_AFTER_X' ? p.duration_days || '' : '';
+  const end = policyType === 'ENDS_ON_DATE' && p.fixed_end_date ? new Date(p.fixed_end_date).toISOString() : '';
+  return `${monetizationType}|${Number(price)}|${policyType}|${dur}|${end}`;
+};
+
+// Throw 409 if a non-archived sibling plan on the same asset has an identical tier.
+const assertNoDuplicateTier = async (lmsId, assetType, assetId, signature, excludePlanId) => {
+  const siblings = await findMonetizationPlansByAsset(lmsId, assetType, assetId);
+  const clash = siblings.find(
+    (p) =>
+      String(p._id) !== String(excludePlanId || '') &&
+      tierSignature(p.monetization_type, p.price, p.default_policy) === signature
+  );
+  if (clash) {
+    throw createError(409, 'An identical plan (same type, price, and access policy) already exists for this asset');
+  }
 };
 
 // Validate a default_policy object. `required` controls whether a missing policy
@@ -237,6 +269,18 @@ const updateMonetizationPlan = async (adminId, lmsId, planId, data) => {
   if (payload.name !== undefined) {
     update.name = payload.name ? String(payload.name).trim().slice(0, 80) : null;
   }
+
+  // Decision 11 — the resulting tier must not duplicate another active plan.
+  const effType = update.monetization_type || plan.monetization_type;
+  const effPrice = update.price !== undefined ? update.price : plan.price;
+  const effPolicy = update.default_policy !== undefined ? update.default_policy : plan.default_policy;
+  await assertNoDuplicateTier(
+    lmsId,
+    plan.asset_type,
+    plan.asset_type === 'Platform' ? null : plan.asset_id,
+    tierSignature(effType, effPrice, effPolicy && effPolicy.type ? effPolicy : null),
+    planId
+  );
 
   const updated = await updateMonetizationPlanById(planId, update);
   return serializePlan(updated);

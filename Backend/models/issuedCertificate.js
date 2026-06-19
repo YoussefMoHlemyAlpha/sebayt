@@ -37,9 +37,15 @@ const findIssuedCertificatesByLMS = async (lmsId) => {
   return IssuedCertificate.find({ LMS_ID: lmsId }).sort({ issued_at: -1 });
 };
 
+// Count certificates ever issued for a course — used by the course delete-guard.
+const countIssuedCertificatesByCourse = async (lmsId, courseId) => {
+  return IssuedCertificate.countDocuments({ LMS_ID: lmsId, course_id: courseId });
+};
+
 module.exports = IssuedCertificate;
 module.exports.IssuedCertificate = IssuedCertificate;
 module.exports.createIssuedCertificate = createIssuedCertificate;
 module.exports.findIssuedCertificatesByStudent = findIssuedCertificatesByStudent;
 module.exports.findIssuedCertificateByStudentAndCourse = findIssuedCertificateByStudentAndCourse;
 module.exports.findIssuedCertificatesByLMS = findIssuedCertificatesByLMS;
+module.exports.countIssuedCertificatesByCourse = countIssuedCertificatesByCourse;

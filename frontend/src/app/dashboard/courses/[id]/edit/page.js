@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useDashboard } from '../../../DashboardContext';
 import CourseForm from '@/components/dashboard/CourseForm';
-import { getCourse, updateCourse, getCategories, getInstructors, getCertificateTemplates, getCourses, getMediaFiles, getQuizzes } from '@/lib/api';
+import { getCourse, updateCourse, getCategories, getInstructors, getCertificateTemplates, getCourses, getMediaFiles, getQuizzes, getCoursePublishChecks } from '@/lib/api';
 
 export default function EditCoursePage() {
   const router = useRouter();
@@ -19,6 +19,7 @@ export default function EditCoursePage() {
 
   const [formOptions, setFormOptions] = useState(null);
   const [course, setCourse] = useState(null);
+  const [enrolledCount, setEnrolledCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -30,7 +31,7 @@ export default function EditCoursePage() {
     setLoading(true);
 
     try {
-      const [categories, instructors, certificateTemplates, courses, mediaFiles, quizzes, courseData] =
+      const [categories, instructors, certificateTemplates, courses, mediaFiles, quizzes, courseData, publishStatus] =
         await Promise.all([
           getCategories(lmsId),
           getInstructors(lmsId),
@@ -38,8 +39,10 @@ export default function EditCoursePage() {
           getCourses(lmsId),
           getMediaFiles(lmsId),
           getQuizzes(lmsId),
-          getCourse(lmsId, courseId)
+          getCourse(lmsId, courseId),
+          getCoursePublishChecks(lmsId, courseId)
         ]);
+      setEnrolledCount(publishStatus?.enrolledCount || 0);
 
       setFormOptions({
         categories: categories.map((item) => ({ id: item.id, name: item.categoryName })),
@@ -81,6 +84,7 @@ export default function EditCoursePage() {
       sections:
         course.sections && course.sections.length > 0
           ? course.sections.map((section) => ({
+              id: section.id,
               sectionTitle: section.sectionTitle,
               sectionType: section.sectionType,
               resourceId: section.resourceId || '',
@@ -139,6 +143,7 @@ export default function EditCoursePage() {
             onSubmit={handleUpdate}
             submitLabel="Save changes"
             cancelHref="/dashboard/courses"
+            enrolledCount={enrolledCount}
           />
         )}
       </div>

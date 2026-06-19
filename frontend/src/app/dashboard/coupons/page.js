@@ -16,8 +16,14 @@ const emptyForm = () => ({
   coupon_type: 'percentage',
   discount_Value: 10,
   Minimum_Activation: 0,
-  Monetization_plans_IDs: []
+  Monetization_plans_IDs: [],
+  usageLimit: '',
+  perStudentLimit: '',
+  validFrom: '',
+  validUntil: ''
 });
+
+const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
 
 export default function CouponsPage() {
   const { currentLms } = useDashboard();
@@ -66,7 +72,11 @@ export default function CouponsPage() {
       coupon_type: coupon.couponType,
       discount_Value: coupon.discountValue,
       Minimum_Activation: coupon.minimumActivation || 0,
-      Monetization_plans_IDs: (coupon.monetizationPlanIds || []).map(String)
+      Monetization_plans_IDs: (coupon.monetizationPlanIds || []).map(String),
+      usageLimit: coupon.usageLimit ?? '',
+      perStudentLimit: coupon.perStudentLimit ?? '',
+      validFrom: toDateInput(coupon.validFrom),
+      validUntil: toDateInput(coupon.validUntil)
     });
     setModalOpen(true);
   };
@@ -94,7 +104,11 @@ export default function CouponsPage() {
         coupon_type: form.coupon_type,
         discount_Value: Number(form.discount_Value),
         Minimum_Activation: Number(form.Minimum_Activation) || 0,
-        Monetization_plans_IDs: form.Monetization_plans_IDs
+        Monetization_plans_IDs: form.Monetization_plans_IDs,
+        usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
+        perStudentLimit: form.perStudentLimit === '' ? null : Number(form.perStudentLimit),
+        validFrom: form.validFrom || null,
+        validUntil: form.validUntil || null
       };
       if (editingItem) {
         await updateCouponApi(editingItem.id, payload);
@@ -240,6 +254,25 @@ export default function CouponsPage() {
                   )}
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Total redemption limit</label>
+                  <input type="number" min="0" placeholder="Unlimited" value={form.usageLimit} onChange={(e) => setForm((p) => ({ ...p, usageLimit: e.target.value }))} className={inputClassName} />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Per-student limit</label>
+                  <input type="number" min="0" placeholder="Unlimited" value={form.perStudentLimit} onChange={(e) => setForm((p) => ({ ...p, perStudentLimit: e.target.value }))} className={inputClassName} />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Valid from</label>
+                  <input type="date" value={form.validFrom} onChange={(e) => setForm((p) => ({ ...p, validFrom: e.target.value }))} className={inputClassName} />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Valid until</label>
+                  <input type="date" value={form.validUntil} onChange={(e) => setForm((p) => ({ ...p, validUntil: e.target.value }))} className={inputClassName} />
+                </div>
+              </div>
+
               <div className="flex gap-3 pt-2">
                 <button type="submit" disabled={saving} className="btn-primary px-5 py-2.5 text-sm disabled:opacity-60">
                   {saving ? 'Saving…' : editingItem ? 'Save changes' : 'Create coupon'}

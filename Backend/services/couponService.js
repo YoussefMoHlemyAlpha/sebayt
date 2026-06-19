@@ -9,6 +9,48 @@ const {
   deleteCoupon: deleteCouponDoc
 } = require('../models/coupon');
 const { findMonetizationPlansByIds } = require('../models/monetizationPlan');
+const {
+  countCouponRedemptions,
+  countStudentCouponRedemptions
+} = require('../models/studentTransaction');
+
+// Parse + validate the optional redemption-control fields (Decision 16).
+// Returns only the keys present in the payload so updates stay partial.
+const parseRedemptionFields = (payload, { partial = false } = {}) => {
+  const out = {};
+  const num = (v, label) => {
+    if (v === undefined || v === null || v === '') return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) {
+      throw createError(400, `${label} must be a non-negative number`);
+    }
+    return n;
+  };
+
+  const usageLimit = num(payload.usageLimit, 'usageLimit');
+  if (usageLimit !== undefined || (!partial && payload.usageLimit === null)) out.usageLimit = usageLimit ?? null;
+  const perStudentLimit = num(payload.perStudentLimit, 'perStudentLimit');
+  if (perStudentLimit !== undefined || (!partial && payload.perStudentLimit === null)) out.perStudentLimit = perStudentLimit ?? null;
+
+  const parseDate = (v, label) => {
+    if (v === undefined || v === null || v === '') return undefined;
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) {
+      throw createError(400, `${label} is not a valid date`);
+    }
+    return d;
+  };
+  const validFrom = parseDate(payload.validFrom, 'validFrom');
+  const validUntil = parseDate(payload.validUntil, 'validUntil');
+  if (validFrom !== undefined || (!partial && payload.validFrom === null)) out.validFrom = validFrom ?? null;
+  if (validUntil !== undefined || (!partial && payload.validUntil === null)) out.validUntil = validUntil ?? null;
+
+  if (validFrom && validUntil && validUntil < validFrom) {
+    throw createError(400, 'validUntil must be on or after validFrom');
+  }
+
+  return out;
+};
 
 /**
  * Op 8.9.5.2 — Create a coupon.
@@ -74,7 +116,8 @@ const createCoupon = async (adminId, lmsId, data) => {
     coupon_type: couponType,
     discount_Value: discountValue,
     Monetization_plans_IDs: planIds,
-    Minimum_Activation: minimumActivation
+    Minimum_Activation: minimumActivation,
+    ...parseRedemptionFields(payload, { partial: false })
   });
 
   return serializeCoupon(coupon);
@@ -166,6 +209,8 @@ const updateCoupon = async (adminId, lmsId, couponId, data) => {
     update.Monetization_plans_IDs = planIds;
   }
 
+  Object.assign(update, parseRedemptionFields(payload, { partial: true }));
+
   const updated = await updateCouponDoc(lmsId, couponId, update);
   return serializeCoupon(updated);
 };
@@ -204,19 +249,54 @@ const deleteCoupon = async (adminId, lmsId, couponId) => {
  * @param {string} lmsId - Tenant LMS ID.
  * @param {string} couponName - The coupon code.
  * @param {Array<{ monetizationPlanId: string, price: number }>} cartItems - Cart items with plan IDs and prices.
+ * @param {{ studentId?: string }} [opts] - when studentId is present, enforce
+ *   the per-student redemption cap (Decision 16).
  * @returns {{ coupon, itemDiscounts: Array<{ index, discount }>, totalDiscount }}
+ *
+ * Errors thrown carry a `couponIssue` code so callers can map them into the
+ * checkout diff: coupon_invalid | coupon_expired | coupon_limit_reached |
+ * coupon_already_used | minimum_not_met.
  */
-const validateAndCalculateDiscount = async (lmsId, couponName, cartItems) => {
+const fail = (status, message, couponIssue) => {
+  const err = createError(status, message);
+  err.couponIssue = couponIssue;
+  return err;
+};
+
+const validateAndCalculateDiscount = async (lmsId, couponName, cartItems, opts = {}) => {
   const coupon = await findCouponByName(lmsId, couponName);
 
   if (!coupon) {
-    throw createError(404, 'Coupon not found');
+    throw fail(404, 'Coupon not found', 'coupon_invalid');
+  }
+
+  // Validity window (Decision 16).
+  const now = Date.now();
+  if (coupon.validFrom && new Date(coupon.validFrom).getTime() > now) {
+    throw fail(400, 'This coupon is not active yet', 'coupon_expired');
+  }
+  if (coupon.validUntil && new Date(coupon.validUntil).getTime() < now) {
+    throw fail(400, 'This coupon has expired', 'coupon_expired');
+  }
+
+  // Redemption caps (Decision 16) — derived from completed transactions.
+  if (coupon.usageLimit && coupon.usageLimit > 0) {
+    const total = await countCouponRedemptions(lmsId, coupon._id);
+    if (total >= coupon.usageLimit) {
+      throw fail(400, 'This coupon has reached its redemption limit', 'coupon_limit_reached');
+    }
+  }
+  if (opts.studentId && coupon.perStudentLimit && coupon.perStudentLimit > 0) {
+    const used = await countStudentCouponRedemptions(lmsId, opts.studentId, coupon._id);
+    if (used >= coupon.perStudentLimit) {
+      throw fail(400, 'You have already used this coupon', 'coupon_already_used');
+    }
   }
 
   // Cart-total floor check (Minimum_Activation).
   const cartTotal = cartItems.reduce((sum, item) => sum + item.price, 0);
   if (coupon.Minimum_Activation && cartTotal < coupon.Minimum_Activation) {
-    throw createError(400, `Cart total must be at least ${coupon.Minimum_Activation} to use this coupon`);
+    throw fail(400, `Cart total must be at least ${coupon.Minimum_Activation} to use this coupon`, 'minimum_not_met');
   }
 
   // Determine which cart items are eligible (their plan ID is in Monetization_plans_IDs).
@@ -269,6 +349,10 @@ const serializeCoupon = (coupon) => ({
   discountValue: coupon.discount_Value,
   monetizationPlanIds: coupon.Monetization_plans_IDs || [],
   minimumActivation: coupon.Minimum_Activation,
+  usageLimit: coupon.usageLimit ?? null,
+  perStudentLimit: coupon.perStudentLimit ?? null,
+  validFrom: coupon.validFrom || null,
+  validUntil: coupon.validUntil || null,
   createdAt: coupon.createdAt,
   updatedAt: coupon.updatedAt
 });

@@ -10,7 +10,12 @@ const couponSchema = new Schema(
     coupon_type: String,
     discount_Value: Number,
     Monetization_plans_IDs: [ObjectId],
-    Minimum_Activation: Number
+    Minimum_Activation: Number,
+    // Decision 16 — redemption controls (all optional; null/absent = unlimited/open).
+    usageLimit: Number, // total redemptions across all students
+    perStudentLimit: Number, // redemptions allowed per student
+    validFrom: Date,
+    validUntil: Date
   },
   { timestamps: true }
 );

@@ -87,6 +87,23 @@ function CourseDetail({ tenant, token, commerceEnabled }) {
           </div>
         ) : null}
 
+        {course.prerequisites && course.prerequisites.length > 0 ? (
+          <div className="site-detail-curriculum">
+            <h2>Before you start</h2>
+            <p className="site-progress-label">
+              Complete {course.prerequisites.length === 1 ? 'this course' : 'these courses'} first to
+              unlock the lessons — you can still enrol any time.
+            </p>
+            <ol>
+              {course.prerequisites.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/courses/${p.id}`}>{p.title}</Link>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
         <UpsellModule upsells={data.upsells} currency={data.currency} />
       </div>
 
