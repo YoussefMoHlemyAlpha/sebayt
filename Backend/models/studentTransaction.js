@@ -15,10 +15,18 @@ const studentTransactionSchema = new Schema(
     DateandTime: Date,
     Coupon_ID: ObjectId,
     DiscountApplied: Number,
+    // ⚠️ SCHEMA DIVERGENCE (not in db_design) — refund support (Feature 1, Decision 9).
+    // status: 'completed' is the normal sale row; 'refunded' marks an original row
+    // that has been reversed; 'reversal' is the negative-amount row written by a refund.
+    status: { type: String, default: 'completed' },
+    refundedAt: Date,
+    refundOf: ObjectId,
+    refundReason: String
   },
   { timestamps: true }
 );
 studentTransactionSchema.index({ LMS_ID: 1 });
+studentTransactionSchema.index({ LMS_ID: 1, Student_ID: 1 });
 
 const StudentTransaction = mongoose.model('StudentTransaction', studentTransactionSchema, 'student_transactions');
 
@@ -42,9 +50,49 @@ const findByGatewayTransactionId = async (gatewayTransactionId) => {
   return StudentTransaction.find({ GatewayTransactionID: gatewayTransactionId });
 };
 
+const findTransactionById = async (id) => {
+  return StudentTransaction.findById(id);
+};
+
+const findTransactionsByStudent = async (lmsId, studentId) => {
+  return StudentTransaction.find({ LMS_ID: lmsId, Student_ID: studentId }).sort({ DateandTime: -1 });
+};
+
+// Mark an original sale row as refunded (status flip + audit fields).
+const markTransactionRefunded = async (id, { reason } = {}) => {
+  return StudentTransaction.findByIdAndUpdate(
+    id,
+    { status: 'refunded', refundedAt: new Date(), refundReason: reason || null },
+    { new: true }
+  );
+};
+
+// Write the negative-amount reversal row that mirrors a refunded sale.
+const createReversalTransaction = async (originalTxn, { reason } = {}) => {
+  return StudentTransaction.create({
+    LMS_ID: originalTxn.LMS_ID,
+    Student_ID: originalTxn.Student_ID,
+    monetizationPlanID: originalTxn.monetizationPlanID,
+    amountSpent: -Math.abs(originalTxn.amountSpent || 0),
+    Currency: originalTxn.Currency,
+    GatewayType: originalTxn.GatewayType,
+    GatewayTransactionID: originalTxn.GatewayTransactionID,
+    DateandTime: new Date(),
+    Coupon_ID: originalTxn.Coupon_ID || null,
+    DiscountApplied: 0,
+    status: 'reversal',
+    refundOf: originalTxn._id,
+    refundReason: reason || null
+  });
+};
+
 module.exports = {
   StudentTransaction,
   createStudentTransactions,
   findTransactionsByLms,
-  findByGatewayTransactionId
+  findByGatewayTransactionId,
+  findTransactionById,
+  findTransactionsByStudent,
+  markTransactionRefunded,
+  createReversalTransaction
 };

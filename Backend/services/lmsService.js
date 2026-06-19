@@ -18,6 +18,7 @@ const {
   normalizeSubdomain,
   RESERVED_SUBDOMAINS
 } = require('./adminService');
+const { isCommerceEnabled } = require('../utils/commerce');
 
 // Returns every LMS the admin has a membership in, each augmented with the
 // admin's account type, role, and effective permissions. Source of truth for
@@ -314,6 +315,40 @@ const normalizeRegistrationSettings = (rawFields) => {
   });
 };
 
+// ── Commerce settings (per-tenant buying capability, Decision 1) ──
+
+const getCommerceSettings = async (adminId, lmsId) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  return { enabled: isCommerceEnabled(lms) };
+};
+
+const updateCommerceSettings = async (adminId, lmsId, payload) => {
+  await requirePermission(adminId, lmsId, 'manage_settings');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  const enabled = Boolean(payload && payload.enabled);
+  const metadata = {
+    ...(lms.Meta_Data || {}),
+    commerce: {
+      ...((lms.Meta_Data && lms.Meta_Data.commerce) || {}),
+      enabled
+    }
+  };
+
+  const updated = await updateLmsConfigurationById(lmsId, { Meta_Data: metadata });
+  return { enabled: isCommerceEnabled(updated) };
+};
+
 const getRegistrationSettings = async (adminId, lmsId) => {
   await requirePermission(adminId, lmsId, 'manage_settings');
   const lms = await findLmsConfigurationById(lmsId);
@@ -346,6 +381,8 @@ module.exports = {
   createLmsForAdmin,
   getWebsiteConfiguration,
   updateWebsiteConfiguration,
+  getCommerceSettings,
+  updateCommerceSettings,
   getRegistrationSettings,
   updateRegistrationSettings
 };

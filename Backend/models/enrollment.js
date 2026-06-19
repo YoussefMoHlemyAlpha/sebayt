@@ -44,6 +44,23 @@ const deleteEnrollmentsByStudent = async (lmsId, studentId) => {
   return Enrollment.deleteMany({ LMS_ID: lmsId, Student_ID: studentId });
 };
 
+// All enrollments a student holds for a specific monetization plan
+// (used by refund to revoke the access granted by a given purchase).
+const findEnrollmentsByPlan = async (lmsId, studentId, monetizationPlanId) => {
+  return Enrollment.find({
+    LMS_ID: lmsId,
+    Student_ID: studentId,
+    Monetization_Plan_ID: monetizationPlanId
+  });
+};
+
+// Force an enrollment to be expired (refund revocation). Setting Expires_At to a
+// past date makes courseAccessService.isActive return false while keeping the
+// enrollment + progress on record (audit-friendly).
+const expireEnrollment = async (id) => {
+  return Enrollment.findByIdAndUpdate(id, { Expires_At: new Date(Date.now() - 1000) }, { new: true });
+};
+
 module.exports = {
   Enrollment,
   createEnrollment,
@@ -51,5 +68,7 @@ module.exports = {
   findEnrollmentById,
   findEnrollmentsByStudent,
   updateEnrollmentExpiresAt,
-  deleteEnrollmentsByStudent
+  deleteEnrollmentsByStudent,
+  findEnrollmentsByPlan,
+  expireEnrollment
 };

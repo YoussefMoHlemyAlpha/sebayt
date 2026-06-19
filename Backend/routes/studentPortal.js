@@ -9,7 +9,7 @@
 const express = require('express');
 const createError = require('http-errors');
 const router = express.Router({ mergeParams: true }); // mergeParams to access :domain
-const { requireStudentAuth } = require('../middleware/studentAuth');
+const { requireStudentAuth, optionalStudentAuth } = require('../middleware/studentAuth');
 const { requireAuth } = require('../middleware/auth');
 
 // Student Account services
@@ -18,15 +18,32 @@ const {
   getRegistrationFields,
   registerStudent,
   loginStudent,
+  getStudentProfile,
   updateStudentProfile
 } = require('../services/studentService');
 
 // Student Commerce services
 const {
   applyCoupon,
+  listCheckoutGateways,
+  validateCheckout,
   initiateCheckout,
+  enrollFree,
+  getOrderHistory,
   processPaymentWebhook
 } = require('../services/studentCommerceService');
+
+// Public storefront catalog
+const {
+  listCatalog,
+  getCourseDetail,
+  getBundleDetail,
+  getCategoryDetail,
+  getPricing
+} = require('../services/catalogService');
+
+// Server-persisted cart
+const cartService = require('../services/cartService');
 
 // Existing services for enrollment & extension
 const { manualEnroll } = require('../services/enrollmentService');
@@ -38,6 +55,17 @@ const {
 const { resolveLmsByDomain } = require('../services/studentService');
 const { handleStudentUpload } = require('../utils/upload');
 
+// Learning (course player, quiz taking) + certificates
+const {
+  listMyCourses,
+  getCourseForLearning,
+  updateSectionProgress,
+  startQuizAttempt,
+  submitQuizAttempt,
+  getQuizResult
+} = require('../services/learningService');
+const { listStudentCertificates } = require('../services/certificateIssuanceService');
+
 // ────────────────────────────────────────────
 // §8.10.1 — Student Account
 // ────────────────────────────────────────────
@@ -46,6 +74,66 @@ const { handleStudentUpload } = require('../utils/upload');
 router.get('/', async (req, res, next) => {
   try {
     const data = await getPublicLmsProfile(req.params.domain);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ────────────────────────────────────────────
+// Storefront catalog (public; personalised when a student token is present)
+// ────────────────────────────────────────────
+
+// GET /api/lms/:domain/catalog — full catalog (courses, bundles, categories, platform)
+router.get('/catalog', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listCatalog(req.params.domain, req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/pricing — platform subscription plans
+router.get('/pricing', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getPricing(req.params.domain, req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/bundles/:bundleId — bundle detail + buy
+router.get('/bundles/:bundleId', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getBundleDetail(req.params.domain, req.params.bundleId, req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/categories/:categoryId — category detail + buy
+router.get('/categories/:categoryId', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getCategoryDetail(req.params.domain, req.params.categoryId, req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/courses/:courseId — course detail + buy + upsell
+// (distinct from /courses/:courseId/learn below, which is the auth-gated player)
+router.get('/courses/:courseId', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getCourseDetail(req.params.domain, req.params.courseId, req.studentId, req.lmsId);
 
     res.json({ success: true, data });
   } catch (error) {
@@ -120,6 +208,21 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+// GET /api/lms/:domain/students/me (auth required)
+router.get('/students/me', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getStudentProfile(
+      req.studentId,
+      req.lmsId,
+      req.params.domain
+    );
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // PATCH /api/lms/:domain/students/me (auth required)
 router.patch('/students/me', requireStudentAuth, async (req, res, next) => {
   try {
@@ -158,6 +261,87 @@ router.post('/cart/apply-coupon', async (req, res, next) => {
   }
 });
 
+// GET /api/lms/:domain/checkout/gateways — active payment gateways for the storefront
+router.get('/checkout/gateways', async (req, res, next) => {
+  try {
+    const data = await listCheckoutGateways(req.params.domain);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ── Server-persisted cart (Decision 3) ──
+
+// GET /api/lms/:domain/cart
+router.get('/cart', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await cartService.getCart(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/cart/items  { monetizationPlanId }
+router.post('/cart/items', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await cartService.addItem(req.lmsId, req.studentId, req.body && req.body.monetizationPlanId);
+
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/lms/:domain/cart/items/:planId
+router.delete('/cart/items/:planId', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await cartService.removeItem(req.lmsId, req.studentId, req.params.planId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/lms/:domain/cart  (clear)
+router.delete('/cart', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await cartService.clear(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/cart/validate  { couponName? }  → diff (Decision 6)
+router.post('/cart/validate', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await cartService.validateCart(req.lmsId, req.studentId, req.params.domain, {
+      couponName: req.body && req.body.couponName
+    });
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/checkout/validate  { items, couponName? } → diff (express buy-now)
+router.post('/checkout/validate', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await validateCheckout(req.studentId, req.lmsId, req.params.domain, req.body);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // POST /api/lms/:domain/checkout/initiate (auth required)
 router.post('/checkout/initiate', requireStudentAuth, async (req, res, next) => {
   try {
@@ -170,6 +354,21 @@ router.post('/checkout/initiate', requireStudentAuth, async (req, res, next) => 
 
     const statusCode = data.status === 'completed' ? 201 : 200;
     res.status(statusCode).json({ success: true, data });
+  } catch (error) {
+    // Decision 6 — a dirty cart returns 409 with the structured diff.
+    if (error.diff) {
+      return res.status(409).json({ success: false, message: error.message, diff: error.diff });
+    }
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/checkout/free (auth required) — price-0 instant enrol
+router.post('/checkout/free', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await enrollFree(req.studentId, req.lmsId, req.params.domain, req.body);
+
+    res.status(201).json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -234,5 +433,126 @@ router.patch('/enrollments/:id/extension-review', requireAuth, async (req, res, 
     next(error);
   }
 });
+
+// ────────────────────────────────────────────
+// Learning — course player, progress, quizzes (student auth)
+// ────────────────────────────────────────────
+
+// GET /api/lms/:domain/me/courses — courses the student can access + progress
+router.get('/me/courses', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listMyCourses(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/me/orders — student order history / receipts (Decision 10)
+router.get('/me/orders', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getOrderHistory(req.studentId, req.lmsId, req.params.domain);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/me/certificates — issued certificates for this student
+router.get('/me/certificates', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listStudentCertificates(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/me/quiz-submissions/:id — quiz result + per-LO feedback
+router.get('/me/quiz-submissions/:id', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getQuizResult(req.lmsId, req.studentId, req.params.id);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/courses/:courseId/learn — access-gated course content
+router.get('/courses/:courseId/learn', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getCourseForLearning(req.lmsId, req.studentId, req.params.courseId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/courses/:courseId/sections/:index/progress
+router.post(
+  '/courses/:courseId/sections/:index/progress',
+  requireStudentAuth,
+  async (req, res, next) => {
+    try {
+      const data = await updateSectionProgress(
+        req.lmsId,
+        req.studentId,
+        req.params.courseId,
+        req.params.index,
+        req.body
+      );
+
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/lms/:domain/courses/:courseId/sections/:index/quiz/start
+router.post(
+  '/courses/:courseId/sections/:index/quiz/start',
+  requireStudentAuth,
+  async (req, res, next) => {
+    try {
+      const data = await startQuizAttempt(
+        req.lmsId,
+        req.studentId,
+        req.params.courseId,
+        req.params.index
+      );
+
+      res.status(201).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/lms/:domain/courses/:courseId/sections/:index/quiz/submit
+router.post(
+  '/courses/:courseId/sections/:index/quiz/submit',
+  requireStudentAuth,
+  async (req, res, next) => {
+    try {
+      const data = await submitQuizAttempt(
+        req.lmsId,
+        req.studentId,
+        req.params.courseId,
+        req.params.index,
+        req.body
+      );
+
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 module.exports = router;

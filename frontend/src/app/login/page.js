@@ -21,7 +21,7 @@ export default function LoginPage() {
       const session = await signinAdmin({ email, password });
 
       saveSession(session);
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -30,10 +30,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-brand-blue relative overflow-hidden">
-      <div className="absolute -top-40 right-1/4 h-[35rem] w-[35rem] rounded-full bg-brand-gold/10 blur-[140px]"></div>
-      <div className="absolute bottom-0 left-0 h-[34rem] w-[34rem] rounded-full bg-blue-500/10 blur-[130px]"></div>
-
+    <main className="admin-login-page relative min-h-screen overflow-hidden">
       <section className="relative z-10 grid min-h-screen lg:grid-cols-[0.95fr_1.05fr]">
         <div className="flex flex-col justify-between px-5 py-8 sm:px-8 lg:px-14">
           <Link href="/" className="text-2xl font-display font-bold flex items-center gap-2.5">
@@ -46,7 +43,7 @@ export default function LoginPage() {
           </Link>
 
           <div className="mx-auto w-full max-w-md py-14">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full glass-panel px-4 py-1.5">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-brand-gold/10 bg-brand-blue-light/80 px-4 py-1.5">
               <span className="h-2 w-2 rounded-full bg-brand-gold"></span>
               <span className="font-display text-sm font-medium text-brand-gold">Admin access</span>
             </div>
@@ -67,6 +64,7 @@ export default function LoginPage() {
                   onChange={(event) => setEmail(event.target.value)}
                   className="w-full rounded-lg border border-brand-blue-lighter bg-brand-blue-light/80 px-4 py-3 text-white outline-none transition focus:border-brand-gold"
                   placeholder="admin@academy.com"
+                  autoComplete="email"
                 />
               </label>
 
@@ -79,6 +77,7 @@ export default function LoginPage() {
                   onChange={(event) => setPassword(event.target.value)}
                   className="w-full rounded-lg border border-brand-blue-lighter bg-brand-blue-light/80 px-4 py-3 text-white outline-none transition focus:border-brand-gold"
                   placeholder="Your password"
+                  autoComplete="current-password"
                 />
               </label>
 
@@ -105,7 +104,7 @@ export default function LoginPage() {
         </div>
 
         <div className="hidden border-l border-brand-blue-lighter/60 bg-brand-blue-light/30 p-10 lg:flex lg:items-center">
-          <div className="glass-panel gold-ring w-full rounded-2xl p-8 shadow-2xl">
+          <div className="gold-ring w-full rounded-2xl border border-brand-blue-lighter/70 bg-brand-blue-light/90 p-8 shadow-2xl">
             <div className="flex items-center justify-between border-b border-brand-blue-lighter/60 pb-5">
               <div>
                 <p className="text-sm text-gray-400">Workspace status</p>

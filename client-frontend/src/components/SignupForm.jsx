@@ -132,7 +132,8 @@ export default function SignupForm({ tenant, fields }) {
       });
 
       saveStudentSession(data.token, data.student);
-      router.push('/');
+      router.replace('/');
+      router.refresh();
     } catch (submitError) {
       if (submitError.validationErrors) {
         const mapped = {};

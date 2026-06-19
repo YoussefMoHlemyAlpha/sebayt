@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { parseTenant } from '@/lib/tenant';
 import { getLmsProfile } from '@/lib/api';
 import { assetUrl, getThemeStyle } from '@/lib/theme';
+import { formatPrice } from '@/lib/format';
+import StudentHeaderActions from '@/components/StudentHeaderActions';
+import MiniCart from '@/components/MiniCart';
 
 const loadStorefront = cache(async () => {
   const headerList = await headers();
@@ -78,44 +81,47 @@ const StatsSection = ({ catalog }) => (
 );
 
 const CategoriesSection = ({ catalog }) => {
-  const categories =
-    catalog.categories.length > 0
-      ? catalog.categories
-      : [
-          { id: 'business', name: 'Business & Leadership' },
-          { id: 'technology', name: 'Technology' },
-          { id: 'creative', name: 'Creative Skills' }
-        ];
+  const realCategories = catalog.categories.length > 0;
+  const categories = realCategories
+    ? catalog.categories
+    : [
+        { id: 'business', name: 'Business & Leadership' },
+        { id: 'technology', name: 'Technology' },
+        { id: 'creative', name: 'Creative Skills' }
+      ];
 
   return (
     <section id="categories" className="site-section">
       <SectionHeading eyebrow="Explore your path" title="Learn what moves you forward" />
       <div className="site-category-grid">
-        {categories.map((category, index) => (
-          <article className="site-category-card" key={category.id}>
-            {category.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={assetUrl(category.photo)} alt="" />
-            ) : (
-              <span className="site-category-icon">{['✦', '⌁', '◇', '↗'][index % 4]}</span>
-            )}
-            <div>
-              <h3>{category.name}</h3>
-              <p>Explore courses</p>
-            </div>
-            <span aria-hidden="true">→</span>
-          </article>
-        ))}
+        {categories.map((category, index) => {
+          const href = realCategories ? `/categories/${category.id}` : '/courses';
+          return (
+            <Link className="site-category-card" key={category.id} href={href}>
+              {category.photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={assetUrl(category.photo)} alt="" />
+              ) : (
+                <span className="site-category-icon">{['✦', '⌁', '◇', '↗'][index % 4]}</span>
+              )}
+              <div>
+                <h3>{category.name}</h3>
+                <p>Explore courses</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
 };
 
-const CoursesSection = ({ catalog }) => {
-  const courses =
-    catalog.courses.length > 0
-      ? catalog.courses
-      : [
+const CoursesSection = ({ catalog, commerceEnabled, currency }) => {
+  const realCourses = catalog.courses.length > 0;
+  const courses = realCourses
+    ? catalog.courses
+    : [
           {
             id: 'course-1',
             title: 'Foundations for meaningful progress',
@@ -142,36 +148,47 @@ const CoursesSection = ({ catalog }) => {
           }
         ];
 
+  const priceLabel = (course) => {
+    if (!commerceEnabled) return 'Start learning →';
+    if (course.fromPrice === null || course.fromPrice === undefined) return 'Start learning →';
+    if (course.fromPrice <= 0) return 'Free';
+    return `from ${formatPrice(course.fromPrice, currency)}`;
+  };
+
   return (
     <section id="courses" className="site-section">
       <SectionHeading
         eyebrow="Featured learning"
         title="Courses designed for momentum"
         action="View all courses"
+        actionHref="/courses"
       />
       <div className="site-course-grid">
-        {courses.map((course, index) => (
-          <article className="site-course-card" key={course.id}>
-            <div className="site-course-image">
-              {course.thumbnail ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={assetUrl(course.thumbnail)} alt="" />
-              ) : (
-                <EmptyImage label={`0${index + 1}`} />
-              )}
-              <span className="site-course-badge">{course.category || 'Course'}</span>
-            </div>
-            <div className="site-course-content">
-              <p>{course.instructor || 'Academy instructor'}</p>
-              <h3>{course.title}</h3>
-              <span>{course.description}</span>
-              <div className="site-course-meta">
-                <span>{course.lessons || 0} lessons</span>
-                <strong>Start learning →</strong>
+        {courses.map((course, index) => {
+          const href = realCourses ? `/courses/${course.id}` : '/courses';
+          return (
+            <Link className="site-course-card" key={course.id} href={href}>
+              <div className="site-course-image">
+                {course.thumbnail ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={assetUrl(course.thumbnail)} alt="" />
+                ) : (
+                  <EmptyImage label={`0${index + 1}`} />
+                )}
+                <span className="site-course-badge">{course.category || 'Course'}</span>
               </div>
-            </div>
-          </article>
-        ))}
+              <div className="site-course-content">
+                <p>{course.instructor || 'Academy instructor'}</p>
+                <h3>{course.title}</h3>
+                <span>{course.description}</span>
+                <div className="site-course-meta">
+                  <span>{course.lessons || 0} lessons</span>
+                  <strong>{priceLabel(course)}</strong>
+                </div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
@@ -272,13 +289,13 @@ const CtaSection = ({ content }) => (
   </section>
 );
 
-const SectionHeading = ({ eyebrow, title, action }) => (
+const SectionHeading = ({ eyebrow, title, action, actionHref }) => (
   <div className="site-section-heading">
     <div>
       <p className="site-eyebrow">{eyebrow}</p>
       <h2>{title}</h2>
     </div>
-    {action ? <a href="#courses">{action} →</a> : null}
+    {action ? <Link href={actionHref || '#courses'}>{action} →</Link> : null}
   </div>
 );
 
@@ -297,6 +314,8 @@ const Storefront = ({ lms }) => {
   const { theme, content, sections, layout } = website;
   const catalog = lms.catalog || { categories: [], courses: [], instructors: [] };
   const mode = theme.backgroundMode === 'auto' ? 'auto' : theme.backgroundMode;
+  const commerceEnabled = lms.commerceEnabled !== false;
+  const currency = lms.currency || 'USD';
 
   return (
     <main
@@ -316,15 +335,13 @@ const Storefront = ({ lms }) => {
       <header className="site-header">
         <Logo lms={lms} />
         <nav aria-label="Main navigation">
-          <a href="#courses">Courses</a>
+          <Link href="/courses">Courses</Link>
           <a href="#categories">Categories</a>
-          <a href="#instructors">Instructors</a>
+          {commerceEnabled ? <Link href="/pricing">Pricing</Link> : null}
         </nav>
         <div className="site-header-actions">
-          <Link href="/login">Sign in</Link>
-          <Link className="site-button site-button-primary" href="/signup">
-            Sign up
-          </Link>
+          <MiniCart commerceEnabled={commerceEnabled} />
+          <StudentHeaderActions />
         </div>
       </header>
 
@@ -378,7 +395,15 @@ const Storefront = ({ lms }) => {
         .filter((section) => section.enabled && sectionComponents[section.id])
         .map((section) => {
           const Component = sectionComponents[section.id];
-          return <Component key={section.id} catalog={catalog} content={content} />;
+          return (
+            <Component
+              key={section.id}
+              catalog={catalog}
+              content={content}
+              commerceEnabled={commerceEnabled}
+              currency={currency}
+            />
+          );
         })}
 
       <footer className="site-footer">
@@ -394,7 +419,8 @@ const Storefront = ({ lms }) => {
         </div>
         <div>
           <strong>Account</strong>
-          <a href="#login">Sign in</a>
+          <Link href="/profile">My profile</Link>
+          <Link href="/login">Sign in</Link>
           <a href="#courses">Start learning</a>
         </div>
         <p className="site-powered">Powered by SEBAYT</p>

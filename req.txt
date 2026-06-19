@@ -1,0 +1,172 @@
+3.1 User Management & Authentication (SaaS Level)
+• FR-01 Dynamic Registration: The system shall generate registration forms
+dynamically based on the Admin’s registration_settings. The system must
+enforce the following specific validation rules per field type:
+‣ Number: Supports validations for Greater than, Greater than or equal to, Less
+than, Less than or equal to, Equal to, Not equal to, Between, Not between, Is
+number, Whole number.
+‣ Custom Text:
+– General: Contain, Doesn’t contain, Email, URL.
+– Length: Max character count, Min character count.
+– Regular Expression: Contains, Doesn’t contain, Matches, Doesn’t match.
+‣ Check Box: Supports validations for Select at least, Select at most, Select
+exactly.
+‣ File Upload:
+– Allowed File Types: PDF, Image
+– Max Number of Files: 1, 5, 10.
+– Max File Size: 1MB, 10MB, 100MB, 1GB, 10GB.
+• FR-02 Role Management & Admin Association:
+‣ Custom Roles: The LMS Admin can define customized roles, each consisting of
+a Role Name and a selected List of Permissions (privileges) that determine
+permitted actions.
+‣ Multi-LMS Support: An individual Admin Account can be associated with
+multiple LMS instances simultaneously. The same user (identified by unique
+Email or Phone) can hold different roles across different LMSs (e.g., Owner in
+LMS A, Moderator in LMS B).
+‣ Adding Moderators: When an LMS Owner adds a Moderator to their LMS:
+– The system verifies if an account exists with the provided Email or Phone.
+– If Registered: The user is granted accessibility to the LMS with the specified
+Role.
+– If Not Registered: The system informs the LMS Owner that no account
+exists for this user on the platform.
+• FR-03 Login & Authentication: The system shall support two distinct login
+mechanisms:
+‣ Student Login: Students access the LMS using credentials that are unique
+within the scope of the specific LMS where they signed up.
+‣ LMS Administrator Login: Administrators and Moderators login using
+credentials assigned to their account (e.g., from the Master Admin). Upon
+8
+Alexandria University SEBAYT LMS Builder
+accessing the LMS Dashboard, their permitted actions are strictly limited to
+the privileges granted by the Role assigned to them by the LMS Admin.
+3.2 Course & Content Management
+• FR-04 Course Categories: The system shall allow designating Categories for
+courses. Each Category must have a Name and a Photo to be displayed on the
+LMS site.
+• FR-05 Course Attributes: Each Course shall be defined by the following
+attributes:
+‣ Metadata: Title, Thumbnail, Description, and Date of Adding.
+‣ Category Assignment: Must be assigned to a specific Category.
+‣ Certificate (Optional): Can be linked to a Certificate Template to be issued
+automatically upon completion.
+‣ Course Prerequisites (Optional): Can list other courses that must be
+completed before a student can enroll in this course.
+• FR-06 Sections & Content Structure: A Course consists of multiple ordered
+Sections. Each section can contain one of the following content types:
+‣ Video File
+‣ Content File (PDF or PowerPoint)
+‣ Quiz
+• FR-07 Section-Level Prerequisites:
+‣ Sections can have prerequisites (other sections) that must be met to unlock
+access.
+‣ Percentage_Of_Completion Logic:
+– Video: Requires watching a specific percentage of the video.
+– Quiz: Requires achieving a specific percentage (score/completion).
+– PDF/Content: The Percentage_Of_Completion field is strictly prohibited
+for this type.
+3.3 Assessment & AI Grading
+• FR-08 Quiz Structure & Question Bank:
+‣ Quiz Attributes: Each Quiz shall have a Name and must be associated with
+a specific Course.
+‣ Question Bank: Quizzes are formed from questions that reside in the LMS
+Question Bank.
+‣ Question Format: A question can be Text Only or Text + Image.
+‣ Learning Outcome: Every question (manual or generated) must be tagged
+with a specific Learning_Outcome to enable granular performance analysis.
+• FR-09 Question Types:
+9
+Alexandria University SEBAYT LMS Builder
+‣ MCQ: Must define multiple options and exactly one correct option.
+‣ Essay: Must define a Reference Correct Answer and a Grading Rubric.
+The Grading Rubric is a text description used to guide the AI in assigning
+points and evaluating the student’s answer.
+
+
+• FR-12 Learning Outcome Feedback: The system shall provide granular
+grading feedback to the student that includes:
+‣ The total score (e.g., 10/10).
+‣ A segmented score per Learning_Outcome (e.g., “You scored 2/2 on Synthesis of
+Database Normalization Forms” or “Analysis of CPU Pipelining”).
+‣ Identification of specific curriculum topics associated with incorrect answers to
+guide the student on which areas to review.
+• FR-13 Submission Validation: The system must verify that a submitted
+answer belongs to a question currently active in the user’s specific quiz session
+(preventing ID manipulation).
+3.4 Monetization & Commerce
+• FR-14 Flexible Monetization Models: The system shall support a wide range
+of business models suitable for different organizations. Monetization Plans can be
+created for a Course, a Bundle, a Target Category, or the Whole Platform.
+‣ Purchase Types:
+– One-Time Purchase: Grants access based on the defined policy (e.g.,
+Lifetime).
+– Subscription: Recurring billing for continued access (e.g., Monthly access
+to a specific Category or the entire Platform).
+• FR-15 Access Policies (Commitment Assurance): To drive student commitment,
+the system shall support three distinct access policies configurable per
+monetization plan:
+10
+Alexandria University SEBAYT LMS Builder
+‣ Lifetime Access: Permanent access (Typical of Udemy).
+‣ Expiration Period: Access expires automatically 𝑋 days after the purchase
+date.
+‣ Fixed End Date: Access expires on a specific calendar date, regardless of when
+the purchase occurred.
+• FR-16 Extension Requests: The system shall allow students whose access is
+expiring or has expired to request an extension.
+‣ Students must provide a request message explaining their reason.
+‣ LMS Admins can review these requests and choose to Approve or Disapprove
+them manually.
+• FR-17 Coupon System: LMS Admins shall be able to create coupons with the
+following attributes:
+‣ Applicability: Restrict use to specific Monetization Plans (Course, Bundle,
+etc.).
+‣ Discount Structure: Percentage off or Fixed Amount off.
+‣ Validation: Optional minimum price validation (e.g., specific coupon works
+only for items above $50).
+• FR-18 Shopping Cart & Checkout: The system shall enable students to add
+multiple diverse items (Courses, Subscriptions, Bundles, Categories) to a unified
+shopping cart and complete the purchase in a single transaction.
+• FR-19 Manual Enrollment (Non-Commerce Support): To support Learning
+Centers, Universities, and Corporate Training workflows that do not utilize
+e-commerce:
+‣ Direct Access Grant: LMS Admins shall be able to manually enroll students
+into Courses, Bundles, or the Platform directly from the Dashboard, bypassing
+the checkout process.
+‣ Custom Expiration: When manually enrolling a student, the Admin must
+be able to set a specific Expiration Date for the access or grant Lifetime
+Access.
+‣ Use Case Support: This feature ensures the system works effectively as a pure
+internal LMS for organizations managing employee or student training without
+requiring monetary transactions.
+3.5 Certificate Generation
+• FR-20 Custom Certificate Templates: The system shall allow LMS Admins
+to create and save custom Certificate Templates.
+‣ Base Design: Admins can upload a background image for the certificate.
+‣ Dynamic Attributes: Admins can place dynamic text placeholders (Student
+Name, Course Title, Issuing Date, Instructor Name) onto the canvas.
+11
+Alexandria University SEBAYT LMS Builder
+‣ Styling Control: For each attribute, the Admin must be able to define:
+– Position: Specific (x, y) coordinates.
+– Typography: Font size, Font family, and Color.
+– Alignment: Left, Center, or Right alignment.
+• FR-21 Template Assignment: The system shall allow the Course Instructor
+or Admin to link a specific Certificate Template to a Course, making it the
+default certificate for that course.
+• FR-22 Automatic Issuance & Storage:
+‣ Trigger: Upon successfully finishing 100% of the course content (and passing
+required quizzes), the system shall automatically trigger the generation process.
+‣ Generation: The system generates a fixed PDF file by rendering the student’s
+specific data onto the assigned template.
+‣ Storage: The generated PDF must be stored permanently in the system (e.g.,
+Issued_Certificates) and be accessible for the student to view or download at
+any time.
+• FR-32 Transaction Logging & Analytics: The system shall record detailed
+logs for every financial transaction to be reviewable in the Admin Dashboard.
+‣ Logged Data Points:
+– Transaction ID: Unique identifier returned by the Payment Gateway.
+– Asset Details: Name of the Course, Bundle, or Category purchased.
+– Financials: Total Value paid and the specific Monetization Plan applied.
+– Coupon Usage: Code used (if any) and the discount applied.
+– Context: Date and Time of transaction, and the Payment Gateway Name
+used.

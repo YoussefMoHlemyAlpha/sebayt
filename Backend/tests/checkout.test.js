@@ -209,6 +209,97 @@ function testIdempotencyLogic() {
   assert.deepStrictEqual(cache.get(key), result, 'Second call should return same result');
 }
 
+// ── Commerce flag (Decision 1) ──
+
+function testCommerceFlag() {
+  console.log('  ✓ Commerce flag tests');
+
+  const { isCommerceEnabled } = require('../utils/commerce');
+
+  assert.strictEqual(isCommerceEnabled({}), true, 'Missing flag → enabled (default ON)');
+  assert.strictEqual(isCommerceEnabled({ Meta_Data: {} }), true, 'No commerce block → enabled');
+  assert.strictEqual(
+    isCommerceEnabled({ Meta_Data: { commerce: { enabled: false } } }),
+    false,
+    'Explicit false → disabled'
+  );
+  assert.strictEqual(
+    isCommerceEnabled({ Meta_Data: { commerce: { enabled: true } } }),
+    true,
+    'Explicit true → enabled'
+  );
+}
+
+// ── Buy-eligibility state machine (Decision 5) ──
+
+async function testBuyEligibility() {
+  console.log('  ✓ Buy-eligibility state machine tests');
+
+  const { resolveAssetEligibility } = require('../services/buyEligibilityService');
+
+  const past = new Date(Date.now() - 86400000);
+  const ctx = (enrollments, cartPlanIds = [], bundles = []) => ({
+    enrollments,
+    active: enrollments.filter((e) => !e.Expires_At || new Date(e.Expires_At).getTime() > Date.now()),
+    cartPlanIds: new Set(cartPlanIds.map(String)),
+    bundles,
+    courseById: new Map()
+  });
+
+  // Active direct course → 'active'
+  let r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx([{ asset_type: 'Course', asset_id: 'c1', Expires_At: null }])
+  });
+  assert.strictEqual(r.state, 'active', 'Direct active enrollment → active');
+  assert.strictEqual(r.via, 'Course', 'via Course');
+
+  // Active Platform → course is 'covered'
+  r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx([{ asset_type: 'Platform', asset_id: null, Expires_At: null }])
+  });
+  assert.strictEqual(r.state, 'covered', 'Platform grant → covered');
+  assert.strictEqual(r.via, 'Platform', 'via Platform');
+
+  // Bundle containing the course → 'covered'
+  r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx(
+      [{ asset_type: 'Bundle', asset_id: 'b1', Expires_At: null }],
+      [],
+      [{ _id: 'b1', Courses: ['c1'] }]
+    )
+  });
+  assert.strictEqual(r.state, 'covered', 'Bundle containing course → covered');
+  assert.strictEqual(r.via, 'Bundle', 'via Bundle');
+
+  // Expired direct course (no active) → 'expired'
+  r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx([{ asset_type: 'Course', asset_id: 'c1', Expires_At: past }])
+  });
+  assert.strictEqual(r.state, 'expired', 'Expired direct enrollment → expired');
+
+  // No access, plan in cart → 'in_cart'
+  r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx([], ['p1'])
+  });
+  assert.strictEqual(r.state, 'in_cart', 'No access + plan in cart → in_cart');
+
+  // No access at all → 'none'
+  r = await resolveAssetEligibility('lms', 'stu', {
+    assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }],
+    context: ctx([])
+  });
+  assert.strictEqual(r.state, 'none', 'No access → none');
+
+  // Anonymous (no studentId) → 'none'
+  r = await resolveAssetEligibility('lms', null, { assetType: 'Course', assetId: 'c1', plans: [{ _id: 'p1' }] });
+  assert.strictEqual(r.state, 'none', 'Anonymous visitor → none');
+}
+
 // ── Run all tests ──
 
 async function runAll() {
@@ -221,6 +312,8 @@ async function runAll() {
     await testStripeAdapterValidation();
     testEncryption();
     testIdempotencyLogic();
+    testCommerceFlag();
+    await testBuyEligibility();
 
     console.log('\n✅ All tests passed!\n');
     process.exit(0);

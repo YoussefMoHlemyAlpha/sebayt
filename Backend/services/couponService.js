@@ -3,7 +3,10 @@ const { requirePermission } = require('./accessService');
 const {
   createCoupon: createCouponDoc,
   findCouponsByLms,
-  findCouponByName
+  findCouponByName,
+  findCouponById,
+  updateCoupon: updateCouponDoc,
+  deleteCoupon: deleteCouponDoc
 } = require('../models/coupon');
 const { findMonetizationPlansByIds } = require('../models/monetizationPlan');
 
@@ -89,6 +92,100 @@ const listCoupons = async (adminId, lmsId) => {
 
   const coupons = await findCouponsByLms(lmsId);
   return coupons.map(serializeCoupon);
+};
+
+/**
+ * Update a coupon. coupon_name uniqueness is re-checked when renamed.
+ */
+const updateCoupon = async (adminId, lmsId, couponId, data) => {
+  if (!lmsId || !couponId) {
+    throw createError(400, 'lmsId and couponId are required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const coupon = await findCouponById(couponId);
+  if (!coupon || String(coupon.LMS_ID) !== String(lmsId)) {
+    throw createError(404, 'Coupon not found');
+  }
+
+  const payload = data || {};
+  const update = {};
+
+  if (payload.coupon_name !== undefined) {
+    const couponName = String(payload.coupon_name || '').trim();
+    if (!couponName) {
+      throw createError(400, 'coupon_name is required');
+    }
+    if (/\s/.test(couponName)) {
+      throw createError(400, 'coupon_name must not contain spaces');
+    }
+    const existing = await findCouponByName(lmsId, couponName);
+    if (existing && String(existing._id) !== String(couponId)) {
+      throw createError(409, 'A coupon with this name already exists in this LMS');
+    }
+    update.coupon_name = couponName;
+  }
+
+  if (payload.coupon_type !== undefined) {
+    if (!['percentage', 'fixed'].includes(payload.coupon_type)) {
+      throw createError(400, 'coupon_type must be "percentage" or "fixed"');
+    }
+    update.coupon_type = payload.coupon_type;
+  }
+
+  if (payload.discount_Value !== undefined) {
+    if (typeof payload.discount_Value !== 'number' || payload.discount_Value <= 0) {
+      throw createError(400, 'discount_Value must be a positive number');
+    }
+    const type = update.coupon_type || coupon.coupon_type;
+    if (type === 'percentage' && payload.discount_Value > 100) {
+      throw createError(400, 'Percentage discount cannot exceed 100');
+    }
+    update.discount_Value = payload.discount_Value;
+  }
+
+  if (payload.Minimum_Activation !== undefined) {
+    update.Minimum_Activation = payload.Minimum_Activation || 0;
+  }
+
+  if (payload.Monetization_plans_IDs !== undefined) {
+    const planIds = Array.isArray(payload.Monetization_plans_IDs) ? payload.Monetization_plans_IDs : [];
+    if (planIds.length > 0) {
+      const plans = await findMonetizationPlansByIds(planIds);
+      const foundIds = plans.map((p) => String(p._id));
+      const missingIds = planIds.filter((id) => !foundIds.includes(String(id)));
+      if (missingIds.length > 0) {
+        throw createError(400, `Monetization plan(s) not found: ${missingIds.join(', ')}`);
+      }
+      const foreignPlans = plans.filter((p) => String(p.LMS_ID) !== String(lmsId));
+      if (foreignPlans.length > 0) {
+        throw createError(403, 'All referenced monetization plans must belong to this LMS');
+      }
+    }
+    update.Monetization_plans_IDs = planIds;
+  }
+
+  const updated = await updateCouponDoc(lmsId, couponId, update);
+  return serializeCoupon(updated);
+};
+
+/**
+ * Delete a coupon (coupons carry no enrollment history, so hard delete is safe).
+ */
+const deleteCoupon = async (adminId, lmsId, couponId) => {
+  if (!lmsId || !couponId) {
+    throw createError(400, 'lmsId and couponId are required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const deleted = await deleteCouponDoc(lmsId, couponId);
+  if (!deleted) {
+    throw createError(404, 'Coupon not found');
+  }
+
+  return { id: couponId, deleted: true };
 };
 
 /**
@@ -179,6 +276,8 @@ const serializeCoupon = (coupon) => ({
 module.exports = {
   createCoupon,
   listCoupons,
+  updateCoupon,
+  deleteCoupon,
   validateAndCalculateDiscount,
   serializeCoupon
 };

@@ -92,6 +92,8 @@ const listTransactions = async (adminId, lmsId, options) => {
       gatewayType: t.GatewayType,
       couponId: t.Coupon_ID,
       discountApplied: t.DiscountApplied,
+      status: t.status || 'completed',
+      refundOf: t.refundOf || null,
       dateAndTime: t.DateandTime,
       createdAt: t.createdAt
     };

@@ -20,11 +20,10 @@ const buildAndCreateEnrollment = async (studentId, lmsId, assetType, assetId, pl
   let expiresAt;
 
   if (plan) {
-    if (plan.monetization_type === 'SUBSCRIPTION') {
-      expiresAt = null;
-    } else {
-      expiresAt = resolveExpiresAt(plan, now);
-    }
+    // Decision 8 — "subscriptions" are sold as fixed-term timed access. A plan's
+    // expiry is always derived from its default_policy snapshot (EXPIRES_AFTER_X /
+    // ENDS_ON_DATE / LIFETIME); a policy-less plan resolves to lifetime (null).
+    expiresAt = resolveExpiresAt(plan, now);
   } else {
     expiresAt = manualExpiresAt ? new Date(manualExpiresAt) : null;
   }

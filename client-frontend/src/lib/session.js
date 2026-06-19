@@ -10,12 +10,18 @@
 import { jwtDecode } from 'jwt-decode';
 
 const SESSION_KEY = 'sebayt_student_session';
+const SESSION_EVENT = 'sebayt:student-session';
+
+const notifySessionChange = () => {
+  window.dispatchEvent(new Event(SESSION_EVENT));
+};
 
 export const saveStudentSession = (token, student) => {
   if (typeof window === 'undefined') {
     return;
   }
   window.localStorage.setItem(SESSION_KEY, JSON.stringify({ token, student }));
+  notifySessionChange();
 };
 
 export const readStudentSession = () => {
@@ -38,6 +44,7 @@ export const clearStudentSession = () => {
     return;
   }
   window.localStorage.removeItem(SESSION_KEY);
+  notifySessionChange();
 };
 
 // True only when a token exists and has not expired.
@@ -53,3 +60,5 @@ export const isStudentSessionValid = () => {
     return false;
   }
 };
+
+export const STUDENT_SESSION_EVENT = SESSION_EVENT;

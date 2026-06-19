@@ -263,6 +263,17 @@ const testLoginStudent = async () => {
 };
 
 const testUpdateProfile = async () => {
+  console.log('  ✓ GET /api/lms/:domain/students/me — success');
+  const current = await request.get(`/api/lms/${TEST_DOMAIN}/students/me`)
+    .set('Authorization', `Bearer ${studentToken}`);
+  assert.strictEqual(current.status, 200);
+  assert.strictEqual(current.body.data.email, 'student@test.com');
+  assert.strictEqual(current.body.data.password, undefined);
+
+  console.log('  ✓ GET /api/lms/:domain/students/me — no auth → 401');
+  const unauthenticated = await request.get(`/api/lms/${TEST_DOMAIN}/students/me`);
+  assert.strictEqual(unauthenticated.status, 401);
+
   console.log('  ✓ PATCH /api/lms/:domain/students/me — success');
   const res = await request.patch(`/api/lms/${TEST_DOMAIN}/students/me`)
     .set('Authorization', `Bearer ${studentToken}`)

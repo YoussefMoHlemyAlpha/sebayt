@@ -13,7 +13,10 @@ const { findLmsConfigurationByDomain } = require('../models/lmsConfiguration');
 const { findCategoriesByLMS } = require('../models/category');
 const { findCoursesByLMS } = require('../models/courseModel');
 const { findInstructorsByLMS } = require('../models/instructor');
+const { findBundlesByLMS } = require('../models/bundle');
+const { findActiveMonetizationPlansByLms } = require('../models/monetizationPlan');
 const { getDefaultWebsiteConfiguration } = require('../config/websiteDefaults');
+const { isCommerceEnabled } = require('../utils/commerce');
 const {
   createStudent,
   findStudentByEmail,
@@ -83,11 +86,38 @@ const serializeStudent = (student) => ({
  */
 const getPublicLmsProfile = async (domain) => {
   const lms = await resolveLmsByDomain(domain);
-  const [categories, courses, instructors] = await Promise.all([
+  const commerceEnabled = isCommerceEnabled(lms);
+  const [categories, courses, instructors, bundles, plans] = await Promise.all([
     findCategoriesByLMS(lms.LMS_ID),
     findCoursesByLMS(lms.LMS_ID),
-    findInstructorsByLMS(lms.LMS_ID)
+    findInstructorsByLMS(lms.LMS_ID),
+    findBundlesByLMS(lms.LMS_ID),
+    commerceEnabled ? findActiveMonetizationPlansByLms(lms.LMS_ID) : Promise.resolve([])
   ]);
+
+  // Cheapest active plan price per asset (storefront cards show "from $X").
+  const cheapestByAsset = new Map();
+  const platformPlans = [];
+  for (const plan of plans) {
+    if (plan.asset_type === 'Platform') {
+      platformPlans.push(plan);
+      continue;
+    }
+    const key = `${plan.asset_type}:${String(plan.asset_id)}`;
+    const current = cheapestByAsset.get(key);
+    if (current === undefined || plan.price < current) {
+      cheapestByAsset.set(key, plan.price);
+    }
+  }
+  const cheapestFor = (assetType, assetId) => {
+    if (!commerceEnabled) return null;
+    const v = cheapestByAsset.get(`${assetType}:${String(assetId)}`);
+    return v === undefined ? null : v;
+  };
+  const platformFrom = commerceEnabled && platformPlans.length
+    ? platformPlans.reduce((min, p) => (min === null || p.price < min ? p.price : min), null)
+    : null;
+
   const metadata = lms.Meta_Data || {};
   const defaultWebsite = getDefaultWebsiteConfiguration(lms.LMS_Name);
   const storedWebsite = metadata.website || {};
@@ -114,6 +144,7 @@ const getPublicLmsProfile = async (domain) => {
     domain: lms.LMS_Domain,
     logo: lms.Logo || null,
     currency: lms.Currency || 'USD',
+    commerceEnabled,
     metaData: {
       ...metadata,
       website
@@ -122,7 +153,8 @@ const getPublicLmsProfile = async (domain) => {
       categories: categories.slice(0, 8).map((category) => ({
         id: category._id,
         name: category.Category_Name,
-        photo: category.Photo || ''
+        photo: category.Photo || '',
+        fromPrice: cheapestFor('Category', category._id)
       })),
       courses: courses.slice(0, 8).map((course) => ({
         id: course._id,
@@ -131,14 +163,22 @@ const getPublicLmsProfile = async (domain) => {
         thumbnail: course.Thumbnail || '',
         category: course.Category_ID ? course.Category_ID.Category_Name || '' : '',
         instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
-        lessons: (course.Sections || []).length
+        lessons: (course.Sections || []).length,
+        fromPrice: cheapestFor('Course', course._id)
+      })),
+      bundles: bundles.slice(0, 8).map((bundle) => ({
+        id: bundle._id,
+        name: bundle.Bundle_name,
+        courseCount: (bundle.Courses || []).length,
+        fromPrice: cheapestFor('Bundle', bundle._id)
       })),
       instructors: instructors.slice(0, 6).map((instructor) => ({
         id: instructor._id,
         name: instructor.Name,
         photo: instructor.Photo || '',
         description: instructor.Description || ''
-      }))
+      })),
+      platformFromPrice: platformFrom
     }
   };
 };
@@ -291,10 +331,9 @@ const loginStudent = async (domain, payload) => {
 
 // ── §8.10.1.4  PATCH /api/lms/:domain/students/me ──
 
-const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
+const getStudentForDomain = async (studentId, lmsId, domain) => {
   const lms = await resolveLmsByDomain(domain);
 
-  // Verify LMS matches the student's token
   if (String(lms.LMS_ID) !== String(lmsId)) {
     throw createError(403, 'Token LMS does not match this domain');
   }
@@ -308,6 +347,20 @@ const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
     throw createError(403, 'This student does not belong to this LMS');
   }
 
+  if (student.status === 'suspended') {
+    throw createError(403, 'This account has been suspended. Please contact support.');
+  }
+
+  return { lms, student };
+};
+
+const getStudentProfile = async (studentId, lmsId, domain) => {
+  const { student } = await getStudentForDomain(studentId, lmsId, domain);
+  return serializeStudent(student);
+};
+
+const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
+  const { lms, student } = await getStudentForDomain(studentId, lmsId, domain);
   const data = payload || {};
   const updates = {};
 
@@ -324,6 +377,10 @@ const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
   // Update email if provided (check for duplicates)
   if (data.email !== undefined) {
     const newEmail = normalizeEmail(data.email);
+    if (!newEmail) {
+      throw createError(400, 'Email is required');
+    }
+
     if (newEmail !== student.email) {
       const existing = await findStudentByEmail(lmsId, newEmail);
       if (existing) {
@@ -383,6 +440,7 @@ module.exports = {
   getRegistrationFields,
   registerStudent,
   loginStudent,
+  getStudentProfile,
   updateStudentProfile,
   serializeStudent,
   signStudentToken

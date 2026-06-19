@@ -3,7 +3,8 @@ const { requirePermission } = require('./accessService');
 const {
   createMonetizationPlan: createPlan,
   findMonetizationPlansByLms,
-  findMonetizationPlanById
+  findMonetizationPlanById,
+  updateMonetizationPlanById
 } = require('../models/monetizationPlan');
 const { findCourseById } = require('../models/courseModel');
 
@@ -68,7 +69,7 @@ const verifyAssetOwnership = async (assetType, assetId, lmsId) => {
       return;
 
     case 'Course': {
-      const course = await findCourseById(assetId);
+      const course = await findCourseById(lmsId, assetId);
       if (!course) {
         throw createError(404, 'Course not found');
       }
@@ -144,20 +145,13 @@ const createMonetizationPlan = async (adminId, lmsId, data) => {
     throw createError(400, 'price must be a non-negative number');
   }
 
-  // default_policy is required for ONE_TIME and MANUAL_ONLY, ignored for SUBSCRIPTION.
+  // default_policy is required for ONE_TIME and MANUAL_ONLY. For SUBSCRIPTION it
+  // is optional but, when present, defines the fixed term of timed access
+  // (Decision 8 — "subscriptions" are sold as fixed-term access, not auto-renew).
   if (monetizationType !== 'SUBSCRIPTION') {
-    if (!defaultPolicy || !defaultPolicy.type) {
-      throw createError(400, 'default_policy with a type is required for ONE_TIME and MANUAL_ONLY plans');
-    }
-    if (!VALID_POLICY_TYPES.includes(defaultPolicy.type)) {
-      throw createError(400, `default_policy.type must be one of: ${VALID_POLICY_TYPES.join(', ')}`);
-    }
-    if (defaultPolicy.type === 'EXPIRES_AFTER_X' && (!defaultPolicy.duration_days || defaultPolicy.duration_days <= 0)) {
-      throw createError(400, 'duration_days must be a positive number for EXPIRES_AFTER_X policy');
-    }
-    if (defaultPolicy.type === 'ENDS_ON_DATE' && !defaultPolicy.fixed_end_date) {
-      throw createError(400, 'fixed_end_date is required for ENDS_ON_DATE policy');
-    }
+    validatePolicy(defaultPolicy, true);
+  } else if (defaultPolicy && defaultPolicy.type) {
+    validatePolicy(defaultPolicy, true);
   }
 
   // Verify asset ownership.
@@ -171,13 +165,101 @@ const createMonetizationPlan = async (adminId, lmsId, data) => {
     asset_id: assetType === 'Platform' ? null : assetId,
     monetization_type: monetizationType,
     price,
-    // SUBSCRIPTION plans: default_policy is unused but stored as-is (null/empty).
-    // TODO: SUBSCRIPTION plans only support initial charge in this task.
-    // Recurring renewal/billing-cycle logic is OUT OF SCOPE.
-    default_policy: monetizationType === 'SUBSCRIPTION' ? null : defaultPolicy
+    name: payload.name ? String(payload.name).trim().slice(0, 80) : null,
+    default_policy: defaultPolicy && defaultPolicy.type ? defaultPolicy : null,
+    archived: false
   });
 
   return serializePlan(plan);
+};
+
+// Validate a default_policy object. `required` controls whether a missing policy
+// is an error.
+const validatePolicy = (defaultPolicy, required) => {
+  if (!defaultPolicy || !defaultPolicy.type) {
+    if (required) {
+      throw createError(400, 'default_policy with a type is required for this plan');
+    }
+    return;
+  }
+  if (!VALID_POLICY_TYPES.includes(defaultPolicy.type)) {
+    throw createError(400, `default_policy.type must be one of: ${VALID_POLICY_TYPES.join(', ')}`);
+  }
+  if (defaultPolicy.type === 'EXPIRES_AFTER_X' && (!defaultPolicy.duration_days || defaultPolicy.duration_days <= 0)) {
+    throw createError(400, 'duration_days must be a positive number for EXPIRES_AFTER_X policy');
+  }
+  if (defaultPolicy.type === 'ENDS_ON_DATE' && !defaultPolicy.fixed_end_date) {
+    throw createError(400, 'fixed_end_date is required for ENDS_ON_DATE policy');
+  }
+};
+
+/**
+ * Decision 12 — Edit a plan's price/policy/name. Edits affect FUTURE purchases
+ * only (existing access is already snapshotted at enrollment time). The asset a
+ * plan is attached to is immutable; archived plans cannot be edited back to life
+ * through here (use unarchive). asset_type/asset_id are NOT changed.
+ */
+const updateMonetizationPlan = async (adminId, lmsId, planId, data) => {
+  if (!lmsId || !planId) {
+    throw createError(400, 'lmsId and planId are required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const plan = await findMonetizationPlanById(planId);
+  if (!plan || String(plan.LMS_ID) !== String(lmsId)) {
+    throw createError(404, 'Monetization plan not found');
+  }
+
+  const payload = data || {};
+  const update = {};
+
+  if (payload.price !== undefined) {
+    if (typeof payload.price !== 'number' || payload.price < 0) {
+      throw createError(400, 'price must be a non-negative number');
+    }
+    update.price = payload.price;
+  }
+
+  if (payload.monetization_type !== undefined) {
+    if (!VALID_MONETIZATION_TYPES.includes(payload.monetization_type)) {
+      throw createError(400, `monetization_type must be one of: ${VALID_MONETIZATION_TYPES.join(', ')}`);
+    }
+    update.monetization_type = payload.monetization_type;
+  }
+
+  if (payload.default_policy !== undefined) {
+    const targetType = update.monetization_type || plan.monetization_type;
+    validatePolicy(payload.default_policy, targetType !== 'SUBSCRIPTION');
+    update.default_policy = payload.default_policy && payload.default_policy.type ? payload.default_policy : null;
+  }
+
+  if (payload.name !== undefined) {
+    update.name = payload.name ? String(payload.name).trim().slice(0, 80) : null;
+  }
+
+  const updated = await updateMonetizationPlanById(planId, update);
+  return serializePlan(updated);
+};
+
+/**
+ * Decision 12 — Archive (soft-delete) a plan: hidden from storefront + rejected
+ * at checkout, retained for history. `archived: false` un-archives.
+ */
+const archiveMonetizationPlan = async (adminId, lmsId, planId, archived = true) => {
+  if (!lmsId || !planId) {
+    throw createError(400, 'lmsId and planId are required');
+  }
+
+  await requirePermission(adminId, lmsId, 'manage_payments');
+
+  const plan = await findMonetizationPlanById(planId);
+  if (!plan || String(plan.LMS_ID) !== String(lmsId)) {
+    throw createError(404, 'Monetization plan not found');
+  }
+
+  const updated = await updateMonetizationPlanById(planId, { archived: Boolean(archived) });
+  return serializePlan(updated);
 };
 
 /**
@@ -219,6 +301,8 @@ const serializePlan = (plan) => ({
   assetId: plan.asset_id,
   monetizationType: plan.monetization_type,
   price: plan.price,
+  name: plan.name || null,
+  archived: Boolean(plan.archived),
   defaultPolicy: plan.default_policy || null,
   createdAt: plan.createdAt,
   updatedAt: plan.updatedAt
@@ -228,6 +312,9 @@ module.exports = {
   createMonetizationPlan,
   listMonetizationPlans,
   getMonetizationPlan,
+  updateMonetizationPlan,
+  archiveMonetizationPlan,
   resolveExpiresAt,
-  verifyAssetOwnership
+  verifyAssetOwnership,
+  serializePlan
 };

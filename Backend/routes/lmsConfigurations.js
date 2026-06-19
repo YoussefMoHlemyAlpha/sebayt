@@ -6,6 +6,8 @@ const {
   createLmsForAdmin,
   getWebsiteConfiguration,
   updateWebsiteConfiguration,
+  getCommerceSettings,
+  updateCommerceSettings,
   getRegistrationSettings,
   updateRegistrationSettings
 } = require('../services/lmsService');
@@ -51,6 +53,26 @@ router.patch('/:lmsId/website', requireAuth, async (req, res, next) => {
     );
 
     res.json({ success: true, message: 'Website branding updated', data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/:lmsId/commerce-settings', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getCommerceSettings(req.adminId, req.params.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/:lmsId/commerce-settings', requireAuth, async (req, res, next) => {
+  try {
+    const data = await updateCommerceSettings(req.adminId, req.params.lmsId, req.body);
+
+    res.json({ success: true, message: 'Commerce settings updated', data });
   } catch (error) {
     next(error);
   }

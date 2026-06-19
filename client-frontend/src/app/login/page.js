@@ -48,8 +48,13 @@ const StatusPage = ({ eyebrow, title, children }) => (
   </main>
 );
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }) {
   const result = await loadLogin();
+  const params = await searchParams;
+  const requestedNext = String(params?.next || '/');
+  const redirectTo = requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+    ? requestedNext
+    : '/';
 
   if (result.state === 'root') {
     return (
@@ -101,7 +106,7 @@ export default async function LoginPage() {
               <p>Sign in to continue learning with {lms.name}.</p>
             </div>
 
-            <LoginForm tenant={tenant} />
+            <LoginForm tenant={tenant} redirectTo={redirectTo} />
 
             <p className="site-auth-alt">
               New here? <Link href="/signup">Create an account</Link>

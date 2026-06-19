@@ -83,6 +83,28 @@ export const loginStudent = (tenant, payload) =>
   });
 
 /**
+ * Return the authenticated student's current profile.
+ */
+export const getStudentProfile = (tenant, token) =>
+  request(tenantPath(tenant, '/students/me'), {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+/**
+ * Update the authenticated student's core and admin-defined profile fields.
+ */
+export const updateStudentProfile = (tenant, token, payload) =>
+  request(tenantPath(tenant, '/students/me'), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(payload)
+  });
+
+/**
  * Upload a single file for a registration file field. Returns lightweight
  * metadata `{ url, name, size, mimetype }` that is sent back as the field value.
  * Uses multipart/form-data (no JSON Content-Type).
@@ -111,5 +133,146 @@ export const uploadRegistrationFile = async (tenant, file) => {
 
   return body.data;
 };
+
+const authHeaders = (token) => ({ Authorization: `Bearer ${token}` });
+
+// ── Learning (course player, quizzes, certificates) — all student-authed ──
+
+export const getMyCourses = (tenant, token) =>
+  request(tenantPath(tenant, '/me/courses'), { headers: authHeaders(token) });
+
+export const getCourseForLearning = (tenant, token, courseId) =>
+  request(tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/learn`), {
+    headers: authHeaders(token)
+  });
+
+export const updateSectionProgress = (tenant, token, courseId, sectionIndex, payload) =>
+  request(
+    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/progress`),
+    { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload || {}) }
+  );
+
+export const startQuiz = (tenant, token, courseId, sectionIndex) =>
+  request(
+    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/quiz/start`),
+    { method: 'POST', headers: authHeaders(token) }
+  );
+
+export const submitQuiz = (tenant, token, courseId, sectionIndex, payload) =>
+  request(
+    tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}/sections/${sectionIndex}/quiz/submit`),
+    { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload) }
+  );
+
+export const getMyCertificates = (tenant, token) =>
+  request(tenantPath(tenant, '/me/certificates'), { headers: authHeaders(token) });
+
+// ── Commerce / storefront buying flow (Feature 1) ──
+//
+// Catalog + detail endpoints are public but personalise (buy eligibility) when a
+// student token is supplied — pass it through as an optional Authorization header.
+
+const maybeAuthHeaders = (token) => (token ? authHeaders(token) : {});
+
+export const getCatalog = (tenant, token) =>
+  request(tenantPath(tenant, '/catalog'), { headers: maybeAuthHeaders(token) });
+
+export const getCourseDetail = (tenant, courseId, token) =>
+  request(tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}`), {
+    headers: maybeAuthHeaders(token)
+  });
+
+export const getBundleDetail = (tenant, bundleId, token) =>
+  request(tenantPath(tenant, `/bundles/${encodeURIComponent(bundleId)}`), {
+    headers: maybeAuthHeaders(token)
+  });
+
+export const getCategoryDetail = (tenant, categoryId, token) =>
+  request(tenantPath(tenant, `/categories/${encodeURIComponent(categoryId)}`), {
+    headers: maybeAuthHeaders(token)
+  });
+
+export const getPricing = (tenant, token) =>
+  request(tenantPath(tenant, '/pricing'), { headers: maybeAuthHeaders(token) });
+
+export const getCheckoutGateways = (tenant) =>
+  request(tenantPath(tenant, '/checkout/gateways'));
+
+// ── Cart (server-persisted; all student-authed) ──
+
+export const getCart = (tenant, token) =>
+  request(tenantPath(tenant, '/cart'), { headers: authHeaders(token) });
+
+export const addCartItem = (tenant, token, monetizationPlanId) =>
+  request(tenantPath(tenant, '/cart/items'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ monetizationPlanId })
+  });
+
+export const removeCartItem = (tenant, token, monetizationPlanId) =>
+  request(tenantPath(tenant, `/cart/items/${encodeURIComponent(monetizationPlanId)}`), {
+    method: 'DELETE',
+    headers: authHeaders(token)
+  });
+
+export const clearCart = (tenant, token) =>
+  request(tenantPath(tenant, '/cart'), { method: 'DELETE', headers: authHeaders(token) });
+
+export const validateCart = (tenant, token, couponName) =>
+  request(tenantPath(tenant, '/cart/validate'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ couponName: couponName || null })
+  });
+
+// ── Coupon preview, checkout, free enrol, orders ──
+
+export const applyCoupon = (tenant, couponName, items) =>
+  request(tenantPath(tenant, '/cart/apply-coupon'), {
+    method: 'POST',
+    body: JSON.stringify({ coupon_name: couponName, items })
+  });
+
+/**
+ * Initiate checkout. On a dirty cart the backend responds 409 with a structured
+ * diff; that is surfaced on the thrown error as `.diff` so the UI can reconcile.
+ */
+export const initiateCheckout = async (tenant, token, payload) => {
+  const response = await fetch(`${API_BASE_URL}${tenantPath(tenant, '/checkout/initiate')}`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(payload)
+  });
+
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(`Checkout failed (${response.status})`);
+  }
+
+  if (!response.ok || !body.success) {
+    const error = new Error(body?.message || `Checkout failed (${response.status})`);
+    error.status = response.status;
+    if (body && body.diff) {
+      error.diff = body.diff;
+    }
+    throw error;
+  }
+
+  return body.data;
+};
+
+export const enrollFree = (tenant, token, monetizationPlanId) =>
+  request(tenantPath(tenant, '/checkout/free'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ monetizationPlanId })
+  });
+
+export const getOrders = (tenant, token) =>
+  request(tenantPath(tenant, '/me/orders'), { headers: authHeaders(token) });
 
 export { API_BASE_URL, request };

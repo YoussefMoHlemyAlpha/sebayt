@@ -134,6 +134,19 @@ export const updateWebsiteConfiguration = async (lmsId, payload) => {
   });
 };
 
+// ----- Commerce settings (per-tenant buying capability, Decision 1) -----
+
+export const getCommerceSettings = async (lmsId) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/commerce-settings`);
+};
+
+export const updateCommerceSettings = async (lmsId, enabled) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/commerce-settings`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled })
+  });
+};
+
 // ----- Registration settings (dynamic sign-up form definition) -----
 
 export const getRegistrationSettings = async (lmsId) => {
@@ -303,6 +316,32 @@ export const deleteCourse = async (lmsId, courseId) => {
   });
 };
 
+// ----- Bundles -----
+
+export const getBundles = async (lmsId) => {
+  return authedRequest(`/bundles?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const createBundle = async (payload) => {
+  return authedRequest('/bundles', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const updateBundle = async (bundleId, payload) => {
+  return authedRequest(`/bundles/${bundleId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteBundle = async (lmsId, bundleId) => {
+  return authedRequest(`/bundles/${bundleId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Monetization Plans -----
 
 export const getMonetizationPlans = async (lmsId) => {
@@ -313,6 +352,20 @@ export const createMonetizationPlan = async (payload) => {
   return authedRequest('/monetization-plans', {
     method: 'POST',
     body: JSON.stringify(payload)
+  });
+};
+
+export const updateMonetizationPlan = async (planId, payload) => {
+  return authedRequest(`/monetization-plans/${encodeURIComponent(planId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const archiveMonetizationPlan = async (planId, lmsId, archived = true) => {
+  return authedRequest(`/monetization-plans/${encodeURIComponent(planId)}/archive`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, archived })
   });
 };
 
@@ -376,6 +429,19 @@ export const createCouponApi = async (payload) => {
   });
 };
 
+export const updateCouponApi = async (couponId, payload) => {
+  return authedRequest(`/coupons/${encodeURIComponent(couponId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteCouponApi = async (couponId, lmsId) => {
+  return authedRequest(`/coupons/${encodeURIComponent(couponId)}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Instructors -----
 
 export const getInstructors = async (lmsId) => {
@@ -410,6 +476,13 @@ export const deleteInstructor = async (lmsId, instructorId) => {
 
 export const getTransactions = async (lmsId, page = 1, limit = 50) => {
   return authedRequest(`/student-transactions?lmsId=${encodeURIComponent(lmsId)}&page=${page}&limit=${limit}`);
+};
+
+export const refundTransaction = async (transactionId, lmsId, reason) => {
+  return authedRequest(`/student-transactions/${encodeURIComponent(transactionId)}/refund`, {
+    method: 'POST',
+    body: JSON.stringify({ lmsId, reason })
+  });
 };
 
 // ----- Enrollments -----

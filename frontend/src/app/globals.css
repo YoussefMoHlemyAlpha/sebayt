@@ -26,6 +26,17 @@
   scroll-behavior: smooth;
 }
 
+.admin-login-page {
+  background:
+    radial-gradient(circle at 68% 8%, rgba(255, 215, 0, 0.1), transparent 32rem),
+    radial-gradient(circle at 0% 100%, rgba(59, 130, 246, 0.1), transparent 30rem),
+    var(--brand-blue);
+}
+
+.admin-login-page .text-gradient-gold {
+  animation: none;
+}
+
 body {
   background: var(--brand-blue);
   color: #E2E8F0;

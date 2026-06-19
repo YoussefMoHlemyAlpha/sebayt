@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { loginStudent } from '@/lib/api';
 import { saveStudentSession } from '@/lib/session';
 
-export default function LoginForm({ tenant }) {
+export default function LoginForm({ tenant, redirectTo = '/' }) {
   const router = useRouter();
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [error, setError] = useState('');
@@ -22,7 +22,8 @@ export default function LoginForm({ tenant }) {
         password: form.password
       });
       saveStudentSession(data.token, data.student);
-      router.push('/');
+      router.replace(redirectTo);
+      router.refresh();
     } catch (loginError) {
       setError(loginError.message || 'Could not sign you in');
     } finally {

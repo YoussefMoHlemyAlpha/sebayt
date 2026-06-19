@@ -40,4 +40,30 @@ const requireStudentAuth = (req, res, next) => {
   }
 };
 
-module.exports = { requireStudentAuth };
+/**
+ * Soft variant of requireStudentAuth: if a valid student token is present, attach
+ * req.studentId + req.lmsId; otherwise continue as an anonymous visitor (never 401).
+ * Used by public catalog/detail endpoints that personalise (buy-state) when the
+ * visitor happens to be logged in.
+ */
+const optionalStudentAuth = (req, res, next) => {
+  try {
+    const authorization = req.headers.authorization || '';
+    const token = authorization.replace('Bearer ', '').trim();
+
+    if (!token) {
+      return next();
+    }
+
+    const payload = jwt.verify(token, STUDENT_TOKEN_SECRET);
+    if (payload && payload.sub && payload.lmsId) {
+      req.studentId = payload.sub;
+      req.lmsId = String(payload.lmsId);
+    }
+  } catch (error) {
+    // Invalid/expired token on a public route → treat as anonymous.
+  }
+  return next();
+};
+
+module.exports = { requireStudentAuth, optionalStudentAuth };

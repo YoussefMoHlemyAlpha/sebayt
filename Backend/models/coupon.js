@@ -35,10 +35,23 @@ const findCouponByName = async (lmsId, couponName) => {
   return Coupon.findOne({ LMS_ID: lmsId, coupon_name: couponName });
 };
 
+const updateCoupon = async (lmsId, couponId, data) => {
+  return Coupon.findOneAndUpdate({ _id: couponId, LMS_ID: lmsId }, data, {
+    new: true,
+    runValidators: true
+  });
+};
+
+const deleteCoupon = async (lmsId, couponId) => {
+  return Coupon.findOneAndDelete({ _id: couponId, LMS_ID: lmsId });
+};
+
 module.exports = {
   Coupon,
   createCoupon,
   findCouponsByLms,
   findCouponById,
-  findCouponByName
+  findCouponByName,
+  updateCoupon,
+  deleteCoupon
 };

@@ -10,6 +10,7 @@ const quizSchema = new Schema(
     created_at: { type: Date, default: Date.now },
     total_points: { type: Number, default: 0 },
     time_limit: { type: Number },
+    pass_percentage: { type: Number, default: 0 },
     questions: [{ type: ObjectId, ref: 'Question' }]
   },
   { timestamps: true }

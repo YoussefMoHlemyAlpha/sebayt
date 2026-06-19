@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useDashboard } from '../DashboardContext';
+import { canManagePermission } from '@/components/dashboard/formStyles';
 import {
   getPaymentGateways,
   getConfiguredGateways,
   configureGateway,
-  toggleGateway
+  toggleGateway,
+  getCommerceSettings,
+  updateCommerceSettings
 } from '@/lib/api';
 
 const fieldTypeToInput = (fieldType) => {
@@ -31,6 +34,11 @@ export default function PaymentsPage() {
   const [configuredGateways, setConfiguredGateways] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Commerce capability toggle (Decision 1)
+  const canManageSettings = canManagePermission(currentLms, 'manage_settings');
+  const [commerceEnabled, setCommerceEnabled] = useState(true);
+  const [commerceBusy, setCommerceBusy] = useState(false);
+
   // --- Tenant View State ---
   const [expandedGateway, setExpandedGateway] = useState(null);
   const [credentials, setCredentials] = useState({});
@@ -42,12 +50,14 @@ export default function PaymentsPage() {
     if (!lmsId) return;
     try {
       setLoading(true);
-      const [gateways, configured] = await Promise.all([
+      const [gateways, configured, commerce] = await Promise.all([
         getPaymentGateways(),
-        getConfiguredGateways(lmsId)
+        getConfiguredGateways(lmsId),
+        getCommerceSettings(lmsId).catch(() => ({ enabled: true }))
       ]);
       setAvailableGateways(gateways);
       setConfiguredGateways(configured);
+      setCommerceEnabled(commerce.enabled !== false);
     } catch (err) {
       console.error('Failed to load gateways', err);
     } finally {
@@ -102,6 +112,19 @@ export default function PaymentsPage() {
     }
   };
 
+  const handleToggleCommerce = async () => {
+    const next = !commerceEnabled;
+    setCommerceBusy(true);
+    try {
+      const result = await updateCommerceSettings(lmsId, next);
+      setCommerceEnabled(result.enabled !== false);
+    } catch (err) {
+      alert(err.message || 'Failed to update commerce setting');
+    } finally {
+      setCommerceBusy(false);
+    }
+  };
+
   const handleToggleActive = async (existingId, isActive) => {
     try {
       await toggleGateway(existingId, lmsId, isActive);
@@ -133,6 +156,28 @@ export default function PaymentsPage() {
             <span className="text-brand-gold font-medium">{currentLms.name}</span>
           </p>
         </div>
+      </div>
+
+      {/* Commerce capability (Decision 1) */}
+      <div className="glass-panel rounded-xl p-5 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-white">Storefront commerce</h2>
+          <p className="text-sm text-gray-400">
+            {commerceEnabled
+              ? 'Your storefront shows prices, cart, and buy buttons.'
+              : 'Private mode — no prices, cart, or buy buttons. Students arrive via manual enrollment.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!canManageSettings || commerceBusy}
+          onClick={handleToggleCommerce}
+          className={`px-4 py-2 text-sm rounded-lg font-medium transition disabled:opacity-50 ${
+            commerceEnabled ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30' : 'btn-secondary'
+          }`}
+        >
+          {commerceBusy ? 'Saving…' : commerceEnabled ? 'Enabled — disable' : 'Disabled — enable'}
+        </button>
       </div>
 
       {loading ? (

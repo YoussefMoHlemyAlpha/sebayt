@@ -91,6 +91,16 @@ Current implementation:
 - `Student.status` is `'active' | 'suspended'`; suspended students are blocked at `loginStudent` (403).
 - **Student file uploads** for registration file fields: `POST /api/lms/:domain/uploads` (public, images + PDF only, 25 MB cap — `handleStudentUpload` in `utils/upload.js`) returns `{ url, name, size, mimetype }` which the signup form sends back as the field value.
 
+## Learning loop (course player, quizzes, certificates)
+
+The student learning experience is served from `Backend/services/learningService.js` + `certificateIssuanceService.js` + `courseAccessService.js`, exposed as student-authed routes under `/api/lms/:domain/*` (in `routes/studentPortal.js`) and consumed by the `client-frontend` pages `/learn`, `/learn/[courseId]`, `/certificates`.
+
+- **Access resolution** — `courseAccessService.canAccessCourse(lmsId, studentId, courseId)` / `listAccessibleCourses` resolve active enrollments (`Expires_At` null or future): `Course`→exact, `Bundle`→`bundle.Courses`, `Category`→`course.Category_ID`, `Platform`→all. This is the helper the old `checkoutService` TODO asked for.
+- **Progress** — `Backend/models/courseProgress.js` (a new collection, **not in `db_design`** — required by FR-07/FR-22): one doc per `(LMS_ID, Student_ID, course_id)` with per-section status/percent. `GET /courses/:id/learn` returns sections with computed **lock state** (FR-07 `Section_Prerequisites` + `Precentage_Of_Completion`); `POST /courses/:id/sections/:index/progress` records Video/Content completion.
+- **Quizzes** — taken in course context: `POST …/quiz/start` (snapshots question ids, returns questions WITHOUT answers) and `…/quiz/submit` (FR-13 rejects foreign question ids). **MCQ auto-graded** (`correctAnswer` = option index); **Essay stored as `pending`** placeholder (no AI yet — `quizSubmission.question_answers[].pending`). Returns per-learning-outcome breakdown (FR-12). Quiz pass mark is the optional `quizModel.pass_percentage` (also not in `db_design`).
+- **Certificates** — on 100% completion, `certificateIssuanceService.issueIfEligible` renders the course's `Certificate_Template_ID` to a real PDF via `Backend/utils/certificatePdf.js` (**pdf-lib**), writes it to `/uploads`, and creates an `IssuedCertificate`. Students fetch `GET /me/certificates`; admins `GET /api/issued-certificates?lmsId=` (`manage_certificates`).
+- **Bundles** — now have full admin CRUD: `bundleService.js` → `routes/bundles.js` (`manage_courses`), UI at `frontend/.../dashboard/bundles/`.
+
 ## RBAC
 
 Permissions are catalogued in `Backend/config/permissions.js`. The exported `PERMISSIONS` array is the source of truth — add a new permission there before referencing it anywhere else. Keys in current use: `manage_settings`, `manage_courses`, `manage_students`, `manage_instructors`, `manage_assessments`, `manage_payments`, `manage_certificates`, `manage_roles`, `view_analytics`, `manage_enrollments`, `view_transactions`.
@@ -161,7 +171,8 @@ Frontend env:
 - `PaymentGateway` and `ClientPaymentGateway` are joined by `PaymentGateway.Name` (a string). Fragile; should be by `_id`.
 - Backend has no `npm test` / `npm run lint` scripts — tests are run by invoking node directly (`node Backend/tests/checkout.test.js`).
 - Idempotency cache in checkout is in-memory and per-process.
-- `hasAccess` / `canAccessCourse` logic in `checkoutService.js` is marked TODO — be careful when adding new enrollment/access checks.
+- Course access resolution now lives in `services/courseAccessService.js` (`canAccessCourse`); the old `checkoutService.js` TODO is resolved. Checkout still does not explode Bundle/Category purchases into per-course enrollment rows — access is resolved at read time instead.
+- Essay quiz grading is a placeholder (`pending`); only MCQ is auto-graded. Subscription/recurring billing and real Stripe charges are still TODO.
 - No `.cursor/rules/`, `.cursorrules`, or `.github/copilot-instructions.md` exist.
 - `frontend/README.md` is the default Next.js boilerplate and does not describe the project — do not rely on it.
 - `client-frontend/` is an **empty placeholder** — the tenant/student storefront has not been scaffolded yet. Don't assume code exists there.

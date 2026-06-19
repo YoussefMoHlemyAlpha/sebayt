@@ -14,6 +14,7 @@ const navItems = [
   { label: 'Overview', href: '/dashboard' },
   { label: 'Team & Roles', href: '/dashboard/team' },
   { label: 'Courses', href: '/dashboard/courses' },
+  { label: 'Bundles', href: '/dashboard/bundles' },
   { label: 'Categories', href: '/dashboard/categories' },
   { label: 'Instructors', href: '/dashboard/instructors' },
   { label: 'Media', href: '/dashboard/media' },
@@ -21,6 +22,9 @@ const navItems = [
   { label: 'Certificates', href: '/dashboard/certificates' },
   { label: 'Students', href: '/dashboard/students' },
   { label: 'Registration', href: '/dashboard/registration' },
+  { label: 'Pricing & Plans', href: '/dashboard/monetization' },
+  { label: 'Coupons', href: '/dashboard/coupons' },
+  { label: 'Transactions', href: '/dashboard/transactions' },
   { label: 'Payments', href: '/dashboard/payments' },
   { label: 'Website Design', href: '/dashboard/settings' }
 ];
