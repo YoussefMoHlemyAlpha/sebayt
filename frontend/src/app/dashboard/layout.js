@@ -158,7 +158,7 @@ function Shell({ children }) {
               )}
             </p>
             <div className="flex items-center gap-3">
-              <ViewLmsWebsiteButton />
+              <ViewLmsWebsiteButton compact />
               <NotificationBell />
               <div className="hidden text-right sm:block">
                 <p className="font-display text-sm font-semibold text-white">{session.admin.name}</p>

@@ -6,6 +6,7 @@ import {
   getWebsiteConfiguration,
   updateWebsiteConfiguration
 } from '@/lib/api';
+import { getStorefrontUrl } from '@/lib/storefrontUrl';
 import {
   canManagePermission,
   inputClassName
@@ -318,22 +319,7 @@ export default function WebsiteSettingsPage() {
   };
 
   const websiteUrl = useMemo(() => {
-    if (!currentLms?.domain) {
-      return '#';
-    }
-
-    const base = process.env.NEXT_PUBLIC_LMS_BASE_DOMAIN || 'localhost';
-    const port =
-      process.env.NEXT_PUBLIC_LMS_STOREFRONT_PORT ??
-      (base === 'localhost' ? '3002' : '');
-    const protocol =
-      process.env.NEXT_PUBLIC_LMS_STOREFRONT_PROTOCOL ||
-      (base === 'localhost' ? 'http' : 'https');
-    const hostname = currentLms.domain.includes('.')
-      ? currentLms.domain
-      : `${currentLms.domain}.${base}`;
-
-    return `${protocol.replace(/:$/, '')}://${hostname}${port ? `:${port}` : ''}`;
+    return getStorefrontUrl(currentLms) || '#';
   }, [currentLms]);
 
   const save = async () => {

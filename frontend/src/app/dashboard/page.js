@@ -1,6 +1,7 @@
 'use client';
 
 import { useDashboard } from './DashboardContext';
+import ViewLmsWebsiteButton from '@/components/dashboard/ViewLmsWebsiteButton';
 
 const setupItems = [
   { label: 'Brand identity', status: 'Ready' },
@@ -37,6 +38,7 @@ export default function DashboardPage() {
           </h1>
           <p className="mt-2 text-gray-400">{currentLms.domain}</p>
         </div>
+        <ViewLmsWebsiteButton />
       </header>
 
       <div className="mt-8 grid gap-5 md:grid-cols-3">
