@@ -4,6 +4,7 @@ const router = express.Router();
 router.use('/lms-configurations', require('./lmsConfigurations'));
 router.use('/lms-roles', require('./lmsRoles'));
 router.use('/admins', require('./admins'));
+router.use('/team', require('./team'));
 router.use('/invitations', require('./invitations'));
 router.use('/notifications', require('./notifications'));
 router.use('/payment-gateways', require('./paymentGateways'));

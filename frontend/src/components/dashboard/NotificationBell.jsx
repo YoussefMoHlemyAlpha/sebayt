@@ -8,11 +8,18 @@ const typeStyles = {
   invitation: 'text-brand-gold',
   invitation_accepted: 'text-green-400',
   invitation_declined: 'text-red-300',
+  ownership_transfer: 'text-brand-gold',
+  ownership_transfer_accepted: 'text-green-400',
+  ownership_transfer_declined: 'text-red-300',
+  member_removed: 'text-red-300',
   info: 'text-blue-200'
 };
 
+// Notifications that carry an actionable invitation/transfer the user can answer.
+const ACTIONABLE_TYPES = ['invitation', 'ownership_transfer'];
+
 function NotificationItem({ note, onRespond, onRead, busy }) {
-  const isPendingInvite = note.type === 'invitation' && !note.read;
+  const isPendingInvite = ACTIONABLE_TYPES.includes(note.type) && !note.read && note.data?.invitationId;
 
   return (
     <div className={`border-b border-brand-blue-lighter/40 px-4 py-3 ${note.read ? 'opacity-70' : ''}`}>

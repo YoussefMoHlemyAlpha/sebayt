@@ -18,10 +18,13 @@ const {
   findStudentById,
   findStudentsByLMS,
   updateStudent,
-  deleteStudentById
+  anonymizeStudent
 } = require('../models/student');
-const { deleteEnrollmentsByStudent } = require('../models/enrollment');
+const { deactivateEnrollmentsByStudent } = require('../models/enrollment');
 const { deleteQuizSubmissionsByStudent } = require('../models/quizSubmission');
+const { deleteProgressByStudent } = require('../models/courseProgress');
+const { clearCart } = require('../models/cart');
+const { deleteUploadedFile } = require('../utils/upload');
 const { validateSubmission } = require('../utils/registrationValidator');
 
 const BCRYPT_ROUNDS = 10;
@@ -229,8 +232,27 @@ const setStudentStatus = async (adminId, lmsId, studentId, status) => {
   return serializeStudent(updated);
 };
 
-// Full delete: removes the student plus their enrollments and quiz submissions.
-// studentTransaction records are intentionally retained as a financial log.
+// Collect every uploaded-file URL stored in a student's custom field values.
+// File-upload values are either a single { url } object or an array of them.
+const collectUploadedFileUrls = (student) => {
+  const urls = [];
+  for (const field of student.additional_fields || []) {
+    const value = field.Value;
+    const items = Array.isArray(value) ? value : [value];
+    for (const item of items) {
+      if (item && typeof item === 'object' && item.url) {
+        urls.push(item.url);
+      }
+    }
+  }
+  return urls;
+};
+
+// Erase / anonymize a student (Decision 36). Scrubs PII + custom values, unsets
+// identity, purges uploaded files, deactivates (retains) enrollments, and purges
+// quiz submissions + course progress + cart. studentTransaction and
+// issuedCertificate are intentionally RETAINED (financial + credential record);
+// the cert's snapshot holder_name keeps the PDF + public verification valid.
 const deleteStudentForLms = async (adminId, lmsId, studentId) => {
   if (!lmsId) {
     throw createError(400, 'lmsId is required');
@@ -239,11 +261,26 @@ const deleteStudentForLms = async (adminId, lmsId, studentId) => {
   await requirePermission(adminId, lmsId, 'manage_students');
   const student = await assertStudentInLms(studentId, lmsId);
 
-  await deleteEnrollmentsByStudent(lmsId, studentId);
-  await deleteQuizSubmissionsByStudent(studentId);
-  await deleteStudentById(studentId);
+  // Purge uploaded registration files from disk.
+  for (const url of collectUploadedFileUrls(student)) {
+    deleteUploadedFile(url);
+  }
 
-  return { id: student._id };
+  // Anonymize: scrub PII + custom values, unset identity, tombstone the record.
+  await anonymizeStudent(studentId, {
+    name: 'Removed student',
+    additional_fields: [],
+    status: 'deleted',
+    student_id: undefined
+  });
+
+  // Stop access but keep enrollment history; purge learning history + cart.
+  await deactivateEnrollmentsByStudent(lmsId, studentId);
+  await deleteQuizSubmissionsByStudent(studentId);
+  await deleteProgressByStudent(lmsId, studentId);
+  await clearCart(lmsId, studentId);
+
+  return { id: student._id, status: 'deleted' };
 };
 
 module.exports = {

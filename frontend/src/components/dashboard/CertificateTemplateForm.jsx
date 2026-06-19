@@ -5,7 +5,14 @@ import Link from 'next/link';
 import { inputClassName } from '@/components/dashboard/formStyles';
 import { getUploadUrl } from '@/lib/api';
 
-const FIELD_KEYS = ['Student Name', 'Course Title', 'Date', 'Instructor Name', 'Certificate ID'];
+const FIELD_KEYS = [
+  'Student Name',
+  'Course Title',
+  'Date',
+  'Instructor Name',
+  'Certificate ID',
+  'QR Code'
+];
 
 const emptyField = () => ({
   fieldKey: 'Student Name',

@@ -79,11 +79,17 @@ const saveProgress = async (progress) => {
   return progress.save();
 };
 
+// Purge a student's progress (Decision 36 erase).
+const deleteProgressByStudent = async (lmsId, studentId) => {
+  return CourseProgress.deleteMany({ LMS_ID: lmsId, Student_ID: studentId });
+};
+
 module.exports = {
   CourseProgress,
   SECTION_STATUS,
   getOrCreateProgress,
   findProgress,
   findProgressByStudent,
+  deleteProgressByStudent,
   saveProgress
 };

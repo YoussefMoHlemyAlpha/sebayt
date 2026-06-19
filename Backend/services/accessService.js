@@ -1,7 +1,7 @@
 const createError = require('http-errors');
 const { findAdminById } = require('../models/admin');
 const { findRoleById } = require('../models/lmsRole');
-const { hasPermission } = require('../config/permissions');
+const { hasPermission, OWNER_ACCOUNT_TYPE } = require('../config/permissions');
 
 // Resolves the admin's membership (and role) for a given LMS.
 // Throws 403 if the admin is not a member of that LMS.
@@ -36,7 +36,20 @@ const requirePermission = async (adminId, lmsId, permissionKey) => {
   return context;
 };
 
+// Enforces that the admin is the OWNER of the LMS (Decision 30 — owner-only
+// actions: ownership transfer, last-owner protections).
+const requireOwner = async (adminId, lmsId) => {
+  const context = await getMembershipContext(adminId, lmsId);
+
+  if (context.membership.Account_type !== OWNER_ACCOUNT_TYPE) {
+    throw createError(403, 'Only the LMS owner can perform this action');
+  }
+
+  return context;
+};
+
 module.exports = {
   getMembershipContext,
-  requirePermission
+  requirePermission,
+  requireOwner
 };

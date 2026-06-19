@@ -78,9 +78,17 @@ export default function CertificatesPage() {
           <h1 className="font-display text-3xl font-extrabold text-white md:text-4xl">Certificate templates</h1>
           <p className="mt-2 text-gray-400">Design certificates for {currentLms.name}.</p>
         </div>
-        <Link href="/dashboard/certificates/new" className="btn-primary px-5 py-2.5 text-sm">
-          New template
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/certificates/issued"
+            className="rounded-lg border border-brand-blue-lighter px-4 py-2.5 text-sm font-medium text-gray-200 transition hover:border-brand-gold/50 hover:text-white"
+          >
+            Issued certificates
+          </Link>
+          <Link href="/dashboard/certificates/new" className="btn-primary px-5 py-2.5 text-sm">
+            New template
+          </Link>
+        </div>
       </header>
 
       {error ? (

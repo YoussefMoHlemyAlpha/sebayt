@@ -93,6 +93,17 @@ export const getStudentProfile = (tenant, token) =>
   });
 
 /**
+ * Decision 35: which required fields (added after signup) are still unfilled.
+ * Returns { complete, missingRequiredFields }.
+ */
+export const getProfileStatus = (tenant, token) =>
+  request(tenantPath(tenant, '/students/me/profile-status'), {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+/**
  * Update the authenticated student's core and admin-defined profile fields.
  */
 export const updateStudentProfile = (tenant, token, payload) =>
@@ -181,6 +192,13 @@ export const getQuizResult = (tenant, token, submissionId) =>
 
 export const getMyCertificates = (tenant, token) =>
   request(tenantPath(tenant, '/me/certificates'), { headers: authHeaders(token) });
+
+/**
+ * Public certificate verification by serial (Decision 28). No auth required.
+ * Returns { status: 'valid'|'revoked'|'not_found', holderName?, courseTitle?, issuedAt? }.
+ */
+export const verifyCertificate = (tenant, serial) =>
+  request(tenantPath(tenant, `/verify/${encodeURIComponent(serial)}`));
 
 // ── Commerce / storefront buying flow (Feature 1) ──
 //

@@ -77,6 +77,36 @@ const serializeStudent = (student) => ({
   updatedAt: student.updatedAt
 });
 
+// A stored value counts as "missing" with the same emptiness rule the validator
+// uses (undefined / null / '' / empty array).
+const isValueEmpty = (value) =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * Decision 35: compare a student's stored custom fields against the LMS's
+ * currently active+required fields. Returns which required fields are unfilled
+ * so the storefront can prompt a "complete your profile" step. Grandfathered —
+ * never blocks login, only flags.
+ */
+const computeProfileCompletion = (student, lms) => {
+  const requiredFields = (lms.regestiration_settings || []).filter(
+    (f) => f.Active && f.Required
+  );
+
+  const valueByKey = new Map(
+    (student.additional_fields || []).map((f) => [f.unique_key, f.Value])
+  );
+
+  const missingRequiredFields = requiredFields
+    .filter((f) => isValueEmpty(valueByKey.get(f.unique_key)))
+    .map((f) => ({ uniqueKey: f.unique_key, fieldName: f.field_name || f.unique_key }));
+
+  return { complete: missingRequiredFields.length === 0, missingRequiredFields };
+};
+
 // ── GET /api/lms/:domain  (public LMS profile) ──
 
 /**
@@ -323,9 +353,17 @@ const loginStudent = async (domain, payload) => {
     throw createError(403, 'This account has been suspended. Please contact support.');
   }
 
+  if (student.status === 'deleted') {
+    throw createError(401, 'Invalid credentials');
+  }
+
+  const completion = computeProfileCompletion(student, lms);
+
   return {
     token: signStudentToken(student._id, lmsId),
-    student: serializeStudent(student)
+    student: serializeStudent(student),
+    profileComplete: completion.complete,
+    missingRequiredFields: completion.missingRequiredFields
   };
 };
 
@@ -351,12 +389,27 @@ const getStudentForDomain = async (studentId, lmsId, domain) => {
     throw createError(403, 'This account has been suspended. Please contact support.');
   }
 
+  if (student.status === 'deleted') {
+    throw createError(403, 'This account is no longer active.');
+  }
+
   return { lms, student };
 };
 
 const getStudentProfile = async (studentId, lmsId, domain) => {
-  const { student } = await getStudentForDomain(studentId, lmsId, domain);
-  return serializeStudent(student);
+  const { lms, student } = await getStudentForDomain(studentId, lmsId, domain);
+  const completion = computeProfileCompletion(student, lms);
+  return {
+    ...serializeStudent(student),
+    profileComplete: completion.complete,
+    missingRequiredFields: completion.missingRequiredFields
+  };
+};
+
+// ── GET /api/lms/:domain/students/me/profile-status (Decision 35) ──
+const getProfileStatus = async (studentId, lmsId, domain) => {
+  const { lms, student } = await getStudentForDomain(studentId, lmsId, domain);
+  return computeProfileCompletion(student, lms);
 };
 
 const updateStudentProfile = async (studentId, lmsId, domain, payload) => {
@@ -441,7 +494,9 @@ module.exports = {
   registerStudent,
   loginStudent,
   getStudentProfile,
+  getProfileStatus,
   updateStudentProfile,
   serializeStudent,
+  computeProfileCompletion,
   signStudentToken
 };

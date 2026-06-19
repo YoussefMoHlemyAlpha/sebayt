@@ -230,6 +230,51 @@ export const createRole = async (payload) => {
   });
 };
 
+export const updateRole = async (roleId, payload) => {
+  return authedRequest(`/lms-roles/${roleId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const deleteRole = async (lmsId, roleId) => {
+  return authedRequest(`/lms-roles/${roleId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+// ----- Team members (Feature 6) -----
+
+export const getTeamMembers = async (lmsId) => {
+  return authedRequest(`/team?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const changeMemberRole = async (lmsId, memberAdminId, roleId) => {
+  return authedRequest(`/team/${memberAdminId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, roleId: roleId || null })
+  });
+};
+
+export const removeMember = async (lmsId, memberAdminId) => {
+  return authedRequest(`/team/${memberAdminId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+export const transferOwnership = async (lmsId, targetAdminId) => {
+  return authedRequest('/team/transfer', {
+    method: 'POST',
+    body: JSON.stringify({ lmsId, targetAdminId })
+  });
+};
+
+export const cancelTransfer = async (lmsId) => {
+  return authedRequest(`/team/transfer?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
 // ----- Invitations -----
 
 export const sendInvitation = async (payload) => {
@@ -247,6 +292,19 @@ export const respondInvitation = async (invitationId, action) => {
   return authedRequest(`/invitations/${invitationId}/respond`, {
     method: 'POST',
     body: JSON.stringify({ action })
+  });
+};
+
+export const revokeInvitation = async (lmsId, invitationId) => {
+  return authedRequest(`/invitations/${invitationId}?lmsId=${encodeURIComponent(lmsId)}`, {
+    method: 'DELETE'
+  });
+};
+
+export const resendInvitation = async (lmsId, invitationId) => {
+  return authedRequest(`/invitations/${invitationId}/resend`, {
+    method: 'POST',
+    body: JSON.stringify({ lmsId })
   });
 };
 
@@ -545,6 +603,40 @@ export const updateCertificateTemplate = async (templateId, payload) => {
 export const deleteCertificateTemplate = async (lmsId, templateId) => {
   return authedRequest(`/certificate-templates/${templateId}?lmsId=${encodeURIComponent(lmsId)}`, {
     method: 'DELETE'
+  });
+};
+
+// ----- Issued certificates (management) -----
+
+export const getIssuedCertificates = async (lmsId) => {
+  return authedRequest(`/issued-certificates?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const issueCertificate = async ({ lmsId, studentId, courseId }) => {
+  return authedRequest('/issued-certificates/issue', {
+    method: 'POST',
+    body: JSON.stringify({ lmsId, studentId, courseId })
+  });
+};
+
+export const reissueCertificate = async (lmsId, id) => {
+  return authedRequest(`/issued-certificates/${id}/reissue`, {
+    method: 'POST',
+    body: JSON.stringify({ lmsId })
+  });
+};
+
+export const revokeCertificate = async (lmsId, id, reason) => {
+  return authedRequest(`/issued-certificates/${id}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({ lmsId, reason })
+  });
+};
+
+export const retryCertificate = async (lmsId, id) => {
+  return authedRequest(`/issued-certificates/${id}/retry`, {
+    method: 'POST',
+    body: JSON.stringify({ lmsId })
   });
 };
 

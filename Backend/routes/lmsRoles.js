@@ -1,7 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { getCatalog, listRoles, createLmsRole } = require('../services/roleService');
+const {
+  getCatalog,
+  listRoles,
+  createLmsRole,
+  updateLmsRole,
+  deleteLmsRole
+} = require('../services/roleService');
 
 // GET /api/lms-roles/catalog -> available permission catalog
 router.get('/catalog', requireAuth, (req, res) => {
@@ -26,6 +32,30 @@ router.post('/', requireAuth, async (req, res, next) => {
     const data = await createLmsRole(req.adminId, lmsId, payload);
 
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/lms-roles/:id -> edit a role (applies live)
+router.put('/:id', requireAuth, async (req, res, next) => {
+  try {
+    const { lmsId, ...payload } = req.body || {};
+    const data = await updateLmsRole(req.adminId, lmsId, req.params.id, payload);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/lms-roles/:id?lmsId=... -> delete a role (blocked if assigned)
+router.delete('/:id', requireAuth, async (req, res, next) => {
+  try {
+    const lmsId = req.query.lmsId || (req.body || {}).lmsId;
+    const data = await deleteLmsRole(req.adminId, lmsId, req.params.id);
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

@@ -42,15 +42,33 @@ function Certificates({ tenant, token }) {
             <div key={cert.id} className="site-learn-card">
               <div className="site-learn-card-body">
                 <h3>{cert.courseTitle || 'Course certificate'}</h3>
-                <p>Issued {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : ''}</p>
-                <a
-                  className="site-button site-button-primary"
-                  href={fileHref(cert.fileUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Download PDF
-                </a>
+                {cert.status === 'issued' ? (
+                  <>
+                    <p>Issued {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : ''}</p>
+                    <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <a
+                        className="site-button site-button-primary"
+                        href={fileHref(cert.fileUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Download PDF
+                      </a>
+                      {cert.serial ? (
+                        <a
+                          className="site-button site-button-secondary"
+                          href={`/verify/${encodeURIComponent(cert.serial)}`}
+                        >
+                          Verify
+                        </a>
+                      ) : null}
+                    </div>
+                  </>
+                ) : cert.status === 'failed' ? (
+                  <p>Issue failed — please contact support.</p>
+                ) : (
+                  <p>Generating your certificate…</p>
+                )}
               </div>
             </div>
           ))}

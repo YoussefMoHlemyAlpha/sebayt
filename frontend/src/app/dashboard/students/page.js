@@ -231,7 +231,7 @@ export default function StudentsPage() {
 
     try {
       await deleteStudent(lmsId, confirmDelete.id);
-      setNotice('Student permanently deleted.');
+      setNotice('Student erased.');
       setConfirmDelete(null);
       await loadItems();
     } catch (deleteError) {
@@ -588,11 +588,12 @@ export default function StudentsPage() {
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="glass-panel w-full max-w-md rounded-2xl p-6">
-            <h2 className="font-display text-xl font-bold text-white">Delete student?</h2>
+            <h2 className="font-display text-xl font-bold text-white">Erase student?</h2>
             <p className="mt-3 text-sm text-gray-300">
-              This permanently deletes{' '}
-              <span className="font-medium text-white">{confirmDelete.name || confirmDelete.email}</span>{' '}
-              along with their enrollments and quiz submissions. This cannot be undone.
+              This erases{' '}
+              <span className="font-medium text-white">{confirmDelete.name || confirmDelete.email}</span>{': '}
+              their personal info and uploaded files are removed and their access stops. Their{' '}
+              <span className="text-white">earned certificates and financial records are kept</span>. This cannot be undone.
             </p>
             <p className="mt-2 text-xs text-gray-500">
               Tip: use <span className="text-amber-300">Suspend</span> instead to block access while keeping their data.
@@ -604,7 +605,7 @@ export default function StudentsPage() {
                 onClick={handleDelete}
                 className="rounded-lg border border-red-500/40 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-200 transition hover:bg-red-500/20 disabled:opacity-60"
               >
-                {busyId === confirmDelete.id ? 'Deleting…' : 'Delete permanently'}
+                {busyId === confirmDelete.id ? 'Erasing…' : 'Erase student'}
               </button>
               <button
                 type="button"

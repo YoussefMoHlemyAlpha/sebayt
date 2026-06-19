@@ -70,6 +70,49 @@ const findAdminsByLms = async (lmsId) => {
   return Admin.find({ 'Membership.LMS_ID': lmsId });
 };
 
+// Update the matching membership entry's Account_type/Role_ID in place.
+// `patch` may set Role_ID to null to clear it (owner has no role).
+const updateMembership = async (adminId, lmsId, patch) => {
+  const set = {};
+  if (Object.prototype.hasOwnProperty.call(patch, 'Account_type')) {
+    set['Membership.$[m].Account_type'] = patch.Account_type;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'Role_ID')) {
+    set['Membership.$[m].Role_ID'] = patch.Role_ID || null;
+  }
+
+  return Admin.findByIdAndUpdate(
+    adminId,
+    { $set: set },
+    {
+      new: true,
+      arrayFilters: [{ 'm.LMS_ID': lmsId }]
+    }
+  );
+};
+
+const removeMembership = async (adminId, lmsId) => {
+  return Admin.findByIdAndUpdate(
+    adminId,
+    { $pull: { Membership: { LMS_ID: lmsId } } },
+    { new: true }
+  );
+};
+
+// Count distinct admins who own this LMS — used for last-owner protection.
+const countOwnersOfLms = async (lmsId) => {
+  return Admin.countDocuments({
+    Membership: { $elemMatch: { LMS_ID: lmsId, Account_type: 'owner' } }
+  });
+};
+
+// Count members of an LMS currently assigned a given role (role-delete guard).
+const countMembersWithRole = async (lmsId, roleId) => {
+  return Admin.countDocuments({
+    Membership: { $elemMatch: { LMS_ID: lmsId, Role_ID: roleId } }
+  });
+};
+
 module.exports = {
   Admin,
   createAdmin,
@@ -77,5 +120,9 @@ module.exports = {
   findAdminByPhone,
   findAdminById,
   addMembership,
-  findAdminsByLms
+  findAdminsByLms,
+  updateMembership,
+  removeMembership,
+  countOwnersOfLms,
+  countMembersWithRole
 };

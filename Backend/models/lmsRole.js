@@ -33,9 +33,19 @@ const findRoleById = async (roleId) => {
   return LmsRole.findOne({ Role_ID: roleId });
 };
 
+const updateRole = async (roleId, data) => {
+  return LmsRole.findOneAndUpdate({ Role_ID: roleId }, data, { new: true });
+};
+
+const deleteRole = async (roleId) => {
+  return LmsRole.findOneAndDelete({ Role_ID: roleId });
+};
+
 module.exports = {
   LmsRole,
   createRole,
   findRolesByLms,
-  findRoleById
+  findRoleById,
+  updateRole,
+  deleteRole
 };

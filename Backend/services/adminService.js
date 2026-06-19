@@ -8,6 +8,11 @@ const {
   findAdminById
 } = require('../models/admin');
 const { findLmsConfigurationsByIds } = require('../models/lmsConfiguration');
+const {
+  findPendingInvitesByContact,
+  attachInviteeAccount
+} = require('../models/invitation');
+const { notify } = require('./notificationService');
 const { resolvePermissions } = require('../config/permissions');
 
 const TOKEN_SECRET = process.env.AUTH_TOKEN_SECRET || 'sebayt-development-secret';
@@ -134,6 +139,36 @@ const ensureAccountPayload = (admin) => {
   }
 };
 
+// Decision 32: a brand-new account auto-resolves any pending invites that were
+// addressed to its email/phone before it existed — they surface in the bell.
+const resolvePendingInvitesOnSignup = async (admin) => {
+  const invites = await findPendingInvitesByContact({ email: admin.Email, phone: admin.Phone });
+
+  if (!invites.length) {
+    return 0;
+  }
+
+  await attachInviteeAccount(invites.map((invite) => invite._id), admin._id);
+
+  const lmsIds = [...new Set(invites.map((invite) => String(invite.LMS_ID)))];
+  const lmsList = await findLmsConfigurationsByIds(lmsIds);
+  const lmsNameById = new Map(lmsList.map((lms) => [String(lms.LMS_ID || lms._id), lms.LMS_Name]));
+
+  for (const invite of invites) {
+    const lmsName = lmsNameById.get(String(invite.LMS_ID)) || 'an LMS';
+    await notify({
+      recipientAdminId: admin._id,
+      lmsId: invite.LMS_ID,
+      type: 'invitation',
+      title: 'You have a team invitation',
+      message: `You've been invited to join ${lmsName}. Accept it to come on board.`,
+      data: { invitationId: invite._id, lmsId: invite.LMS_ID, lmsName }
+    });
+  }
+
+  return invites.length;
+};
+
 // Stage 1 of onboarding: create the admin account only. The admin chooses to
 // create or join an LMS afterwards, so they start with no memberships.
 const signupAdminAccount = async (payload) => {
@@ -157,10 +192,13 @@ const signupAdminAccount = async (payload) => {
     Membership: []
   });
 
+  const pendingInvites = await resolvePendingInvitesOnSignup(admin);
+
   return {
     token: signToken(admin._id),
     admin: serializeAdmin(admin),
-    lms: []
+    lms: [],
+    pendingInvites
   };
 };
 

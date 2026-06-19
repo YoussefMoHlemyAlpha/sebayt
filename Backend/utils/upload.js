@@ -129,8 +129,25 @@ const handleStudentUpload = (req, res, next) => {
   });
 };
 
+// Delete a previously uploaded file given its public `/uploads/<name>` URL.
+// Only ever touches files inside UPLOADS_DIR; missing files are ignored.
+const deleteUploadedFile = (url) => {
+  if (!url || typeof url !== 'string') {
+    return;
+  }
+  try {
+    const filePath = path.join(UPLOADS_DIR, path.basename(url));
+    if (filePath.startsWith(UPLOADS_DIR) && fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Best-effort cleanup — never block the caller on a file error.
+  }
+};
+
 module.exports = {
   UPLOADS_DIR,
   handleUpload,
-  handleStudentUpload
+  handleStudentUpload,
+  deleteUploadedFile
 };

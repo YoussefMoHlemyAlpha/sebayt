@@ -22,7 +22,12 @@ export default function LoginForm({ tenant, redirectTo = '/' }) {
         password: form.password
       });
       saveStudentSession(data.token, data.student);
-      router.replace(redirectTo);
+      // Decision 35: a newly-required field added since signup must be filled first.
+      if (data.profileComplete === false) {
+        router.replace(`/complete-profile?next=${encodeURIComponent(redirectTo)}`);
+      } else {
+        router.replace(redirectTo);
+      }
       router.refresh();
     } catch (loginError) {
       setError(loginError.message || 'Could not sign you in');

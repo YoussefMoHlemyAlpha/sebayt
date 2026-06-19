@@ -1930,3 +1930,93 @@ a.site-course-card, a.site-category-card { text-decoration: none; color: inherit
 .site-ext-status[data-status="APPROVED"] { color: var(--site-primary-deep); }
 .site-ext-status[data-status="DISAPPROVED"] { color: #b91c1c; }
 .site-ext-form { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* ── Certificate verification (Decision 28) ── */
+.site-verify {
+  width: min(640px, calc(100% - 2.5rem));
+  margin-inline: auto;
+  padding-block: 3rem 4rem;
+}
+.site-verify-head {
+  margin-bottom: 1.75rem;
+  text-align: center;
+}
+.site-verify-head h1 {
+  margin: 0;
+  font-family: var(--site-heading-font);
+  font-size: clamp(1.7rem, 3.4vw, 2.4rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+.site-verify-head p {
+  margin: 0.45rem 0 0;
+  color: var(--site-text-muted);
+}
+.site-verify-serial {
+  font-family: var(--site-body-font);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--site-text);
+}
+.site-verify-form {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+.site-verify-form .site-input {
+  flex: 1;
+}
+.site-verify-card {
+  margin-top: 1.5rem;
+  padding: 1.6rem 1.5rem;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-card-radius);
+  background: var(--site-surface);
+  box-shadow: var(--site-card-shadow);
+  text-align: center;
+}
+.site-verify-card h2 {
+  margin: 0.9rem 0 0.2rem;
+  font-family: var(--site-heading-font);
+  font-size: 1.4rem;
+}
+.site-verify-course {
+  margin: 0;
+  color: var(--site-text);
+  font-weight: 600;
+}
+.site-verify-meta {
+  margin: 0.45rem 0 0;
+  color: var(--site-text-muted);
+  font-size: 0.88rem;
+}
+.site-verify-badge {
+  display: inline-block;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--site-border);
+  color: var(--site-text-muted);
+}
+.site-verify-badge[data-result="valid"] {
+  background: var(--site-primary-soft);
+  border-color: var(--site-primary);
+  color: var(--site-primary-deep, var(--site-primary));
+}
+.site-verify-badge[data-result="revoked"],
+.site-verify-badge[data-result="notfound"] {
+  background: color-mix(in srgb, #b91c1c 12%, transparent);
+  border-color: color-mix(in srgb, #b91c1c 40%, transparent);
+  color: #b91c1c;
+}
+.site-verify-foot {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.88rem;
+}
+.site-verify-foot a {
+  color: var(--site-primary);
+  text-decoration: none;
+}

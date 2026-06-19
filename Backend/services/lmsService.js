@@ -254,6 +254,22 @@ const updateWebsiteConfiguration = async (adminId, lmsId, payload) => {
 
 const ALLOWED_FIELD_TYPES = new Set(['text', 'number', 'checkbox', 'fileupload']);
 
+// Identity is guaranteed by the `student` schema (email/phone + password + name)
+// and must never be redefined as a custom field — that would collide with login
+// and reset (Decision 34). Custom field keys may not use these reserved keys.
+const RESERVED_FIELD_KEYS = new Set(['email', 'phone', 'phone_number', 'password', 'name']);
+
+// The fixed, always-collected system identity fields, shown locked at the top of
+// the admin registration editor (Decision 34). Not stored in regestiration_settings.
+const SYSTEM_REGISTRATION_FIELDS = [
+  { unique_key: 'name', field_name: 'Full name', field_type: 'text', Required: false, system: true },
+  { unique_key: 'email', field_name: 'Email', field_type: 'text', Required: true, system: true },
+  { unique_key: 'phone_number', field_name: 'Phone', field_type: 'text', Required: false, system: true },
+  { unique_key: 'password', field_name: 'Password', field_type: 'text', Required: true, system: true }
+];
+
+const getSystemRegistrationFields = () => SYSTEM_REGISTRATION_FIELDS;
+
 const slugifyKey = (value) =>
   String(value || '')
     .trim()
@@ -285,6 +301,13 @@ const normalizeRegistrationSettings = (rawFields) => {
 
     if (!uniqueKey) {
       throw createError(400, `Field "${fieldName}": a valid unique key is required`);
+    }
+
+    if (RESERVED_FIELD_KEYS.has(uniqueKey)) {
+      throw createError(
+        400,
+        `Field "${fieldName}": "${uniqueKey}" is a built-in identity field and is always collected — choose a different name`
+      );
     }
 
     if (seenKeys.has(uniqueKey)) {
@@ -357,7 +380,7 @@ const getRegistrationSettings = async (adminId, lmsId) => {
     throw createError(404, 'LMS was not found');
   }
 
-  return { fields: lms.regestiration_settings || [] };
+  return { systemFields: getSystemRegistrationFields(), fields: lms.regestiration_settings || [] };
 };
 
 const updateRegistrationSettings = async (adminId, lmsId, payload) => {
@@ -384,5 +407,7 @@ module.exports = {
   getCommerceSettings,
   updateCommerceSettings,
   getRegistrationSettings,
-  updateRegistrationSettings
+  updateRegistrationSettings,
+  getSystemRegistrationFields,
+  normalizeRegistrationSettings
 };

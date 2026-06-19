@@ -24,7 +24,8 @@ const studentSchema = new Schema(
     password: String,
     status: {
       type: String,
-      enum: ['active', 'suspended'],
+      // 'deleted' = erased/anonymized tombstone (Decision 36).
+      enum: ['active', 'suspended', 'deleted'],
       default: 'active'
     }
   },
@@ -66,8 +67,13 @@ const findStudentById = async (id) => {
 
 // Admin-side listing for a tenant, newest first, with optional text search
 // across name / email / phone.
-const findStudentsByLMS = async (lmsId, { search } = {}) => {
+const findStudentsByLMS = async (lmsId, { search, includeDeleted = false } = {}) => {
   const query = { LMS_ID: lmsId };
+
+  // Erased/anonymized tombstones are not manageable — hide them by default.
+  if (!includeDeleted) {
+    query.status = { $ne: 'deleted' };
+  }
 
   if (search) {
     const term = new RegExp(String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -79,6 +85,16 @@ const findStudentsByLMS = async (lmsId, { search } = {}) => {
 
 const updateStudent = async (id, updates) => {
   return Student.findByIdAndUpdate(id, { $set: updates }, { new: true });
+};
+
+// Erase/anonymize a student (Decision 36): scrub PII via $set and unset the
+// identity fields so the email slot frees for a possible re-signup.
+const anonymizeStudent = async (id, setFields) => {
+  return Student.findByIdAndUpdate(
+    id,
+    { $set: setFields, $unset: { email: '', phone_number: '', password: '' } },
+    { new: true }
+  );
 };
 
 const deleteStudentById = async (id) => {
@@ -94,5 +110,6 @@ module.exports = {
   findStudentById,
   findStudentsByLMS,
   updateStudent,
+  anonymizeStudent,
   deleteStudentById
 };

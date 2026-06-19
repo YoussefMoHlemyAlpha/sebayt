@@ -99,6 +99,7 @@ export default function RegistrationSettingsPage() {
   const canManage = canManagePermission(currentLms, 'manage_settings');
 
   const [fields, setFields] = useState([]);
+  const [systemFields, setSystemFields] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -112,6 +113,7 @@ export default function RegistrationSettingsPage() {
     setError('');
     try {
       const data = await getRegistrationSettings(lmsId);
+      setSystemFields(data.systemFields || []);
       setFields(
         (data.fields || []).map((field) => ({
           field_name: field.field_name || '',
@@ -270,6 +272,35 @@ export default function RegistrationSettingsPage() {
         <p className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {error}
         </p>
+      ) : null}
+
+      {!loading && systemFields.length > 0 ? (
+        <div className="mt-8 glass-panel rounded-2xl p-6">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-lg font-bold text-white">System fields</h2>
+            <span className="rounded-full bg-brand-blue-lighter/60 px-2.5 py-0.5 text-xs text-gray-300">
+              Always collected · can&apos;t be edited
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-gray-400">
+            Every signup always collects these identity fields so login and account recovery keep working.
+          </p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {systemFields.map((field) => (
+              <div
+                key={field.unique_key}
+                className="flex items-center justify-between rounded-lg border border-brand-blue-lighter/50 bg-brand-blue/30 px-4 py-2.5 opacity-90"
+              >
+                <span className="text-sm font-medium text-gray-200">{field.field_name}</span>
+                <span className="text-xs text-gray-500">{field.Required ? 'Required' : 'Optional'}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {!loading ? (
+        <p className="mt-8 text-sm font-medium text-gray-300">Custom fields</p>
       ) : null}
 
       {loading ? (

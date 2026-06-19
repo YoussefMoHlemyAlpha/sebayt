@@ -67,6 +67,15 @@ const expireEnrollment = async (id) => {
   return Enrollment.findByIdAndUpdate(id, { Expires_At: new Date(Date.now() - 1000) }, { new: true });
 };
 
+// Deactivate (but retain) all of a student's enrollments — used by student
+// erase (Decision 36): access stops, the rows stay for history/audit.
+const deactivateEnrollmentsByStudent = async (lmsId, studentId) => {
+  return Enrollment.updateMany(
+    { LMS_ID: lmsId, Student_ID: studentId },
+    { Expires_At: new Date(Date.now() - 1000) }
+  );
+};
+
 module.exports = {
   Enrollment,
   createEnrollment,
@@ -77,5 +86,6 @@ module.exports = {
   deleteEnrollmentsByStudent,
   findEnrollmentsByPlan,
   countEnrollmentsByAsset,
-  expireEnrollment
+  expireEnrollment,
+  deactivateEnrollmentsByStudent
 };

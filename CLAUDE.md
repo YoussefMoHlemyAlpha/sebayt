@@ -160,6 +160,7 @@ Backend `.env` keys in use:
 - `STUDENT_TOKEN_SECRET` — JWT secret for student tokens.
 - `CREDENTIAL_ENCRYPTION_KEY` — 32-byte AES-256 key for gateway credentials.
 - `PAYMENT_SANDBOX_MODE` — toggles sandbox vs live behavior in gateway adapters.
+- `STOREFRONT_PROTOCOL` / `STOREFRONT_BASE_DOMAIN` — used to build the public certificate verification URL printed/QR-encoded on issued certificates (`{protocol}://{LMS_Domain}.{base}/verify/{serial}`). Default `http` + `localhost:3000`. Keep non-HTTPS-assuming per the SSL-deferred guidance.
 
 Frontend env:
 - `NEXT_PUBLIC_API_URL` — base URL for the API client. Defaults to `http://localhost:3001/api`.

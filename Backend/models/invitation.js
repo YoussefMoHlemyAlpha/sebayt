@@ -15,6 +15,7 @@ const invitationSchema = new Schema(
       type: String,
       trim: true
     },
+    // Null until the invited person has a SEBAYT account (Decision 32 pending).
     invitedAdminId: ObjectId,
     invitedByAdminId: ObjectId,
     Role_ID: ObjectId,
@@ -22,11 +23,18 @@ const invitationSchema = new Schema(
       type: String,
       default: 'member'
     },
+    // 'membership' = join the team; 'ownership_transfer' = become owner (Decision 30).
+    type: {
+      type: String,
+      enum: ['membership', 'ownership_transfer'],
+      default: 'membership'
+    },
     status: {
       type: String,
-      enum: ['pending', 'accepted', 'declined'],
+      enum: ['pending', 'accepted', 'declined', 'revoked', 'expired'],
       default: 'pending'
     },
+    expires_at: Date,
     respondedAt: Date
   },
   { timestamps: true }
@@ -73,6 +81,44 @@ const updateInvitationStatus = async (id, status) => {
   );
 };
 
+const updateInvitation = async (id, patch) => {
+  return Invitation.findByIdAndUpdate(id, patch, { new: true });
+};
+
+// Pending membership invites matching a contact across all LMSs — used to
+// resolve invites when the invited person signs up (Decision 32).
+const findPendingInvitesByContact = async ({ email, phone }) => {
+  const or = [];
+  if (email) {
+    or.push({ invitedEmail: String(email).toLowerCase().trim() });
+  }
+  if (phone) {
+    or.push({ invitedPhone: String(phone).trim() });
+  }
+  if (!or.length) {
+    return [];
+  }
+
+  return Invitation.find({ status: 'pending', type: 'membership', $or: or });
+};
+
+// Bind a freshly-created account to its pending invites.
+const attachInviteeAccount = async (invitationIds, adminId) => {
+  return Invitation.updateMany(
+    { _id: { $in: invitationIds } },
+    { $set: { invitedAdminId: adminId } }
+  );
+};
+
+// Count active (pending) invites referencing a role — part of the delete guard.
+const countActiveInvitesUsingRole = async (lmsId, roleId) => {
+  return Invitation.countDocuments({ LMS_ID: lmsId, Role_ID: roleId, status: 'pending' });
+};
+
+const findPendingTransferForLms = async (lmsId) => {
+  return Invitation.findOne({ LMS_ID: lmsId, type: 'ownership_transfer', status: 'pending' });
+};
+
 module.exports = {
   Invitation,
   createInvitation,
@@ -80,5 +126,10 @@ module.exports = {
   findInvitationsForAdmin,
   findInvitationsByLms,
   findPendingInviteByContact,
-  updateInvitationStatus
+  updateInvitationStatus,
+  updateInvitation,
+  findPendingInvitesByContact,
+  attachInviteeAccount,
+  countActiveInvitesUsingRole,
+  findPendingTransferForLms
 };

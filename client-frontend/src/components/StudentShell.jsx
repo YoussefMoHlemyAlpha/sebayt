@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { getTenantFromWindow } from '@/lib/tenant';
-import { getLmsProfile } from '@/lib/api';
+import { getLmsProfile, getProfileStatus } from '@/lib/api';
 import { getThemeStyle, resolveMode, assetUrl } from '@/lib/theme';
 import {
   isStudentSessionValid,
@@ -34,9 +34,33 @@ export default function StudentShell({ children }) {
       return;
     }
 
-    getLmsProfile(tenant)
-      .then((lms) => setState({ status: 'ok', lms, tenant }))
-      .catch((error) => setState({ status: 'error', message: error.message }));
+    let active = true;
+    const session = readStudentSession();
+    const token = session ? session.token : null;
+
+    // Decision 35: if a newly-required field is unfilled, gate access behind the
+    // complete-profile step (skip the check on that page itself to avoid a loop).
+    const completionGuard =
+      token && pathname !== '/complete-profile'
+        ? getProfileStatus(tenant, token).catch(() => ({ complete: true }))
+        : Promise.resolve({ complete: true });
+
+    completionGuard.then((status) => {
+      if (!active) {
+        return;
+      }
+      if (status && status.complete === false) {
+        router.replace(`/complete-profile?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
+      getLmsProfile(tenant)
+        .then((lms) => active && setState({ status: 'ok', lms, tenant }))
+        .catch((error) => active && setState({ status: 'error', message: error.message }));
+    });
+
+    return () => {
+      active = false;
+    };
   }, [router, pathname]);
 
   if (state.status === 'loading') {

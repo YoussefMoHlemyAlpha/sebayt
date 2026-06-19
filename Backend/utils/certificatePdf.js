@@ -25,6 +25,11 @@ const hexToRgb = (hex) => {
   );
 };
 
+// Field keys (normalized) that render a QR image instead of text.
+const QR_FIELD_KEYS = ['qr', 'qrcode', 'verifyqr', 'verificationqr'];
+const normalizeFieldKey = (key) => String(key || '').toLowerCase().replace(/[^a-z]/g, '');
+const isQrField = (field) => QR_FIELD_KEYS.includes(normalizeFieldKey(field.field_key));
+
 // Map an admin-chosen font family to the nearest pdf-lib standard font.
 const pickFont = (family) => {
   const f = String(family || '').toLowerCase();
@@ -74,9 +79,10 @@ const loadBackgroundBytes = async (backgroundUrl) => {
 /**
  * @param {object} template - { background_url, Dimensions:{width,height}, certificateFields:[...] }
  * @param {object} values   - map of field_key -> string to render
+ * @param {object} [images] - map of field_key -> PNG Buffer (e.g. the QR code)
  * @returns {Promise<Uint8Array>} the PDF bytes
  */
-const generateCertificatePdf = async (template, values) => {
+const generateCertificatePdf = async (template, values, images = {}) => {
   const width = (template.Dimensions && template.Dimensions.width) || DEFAULT_WIDTH;
   const height = (template.Dimensions && template.Dimensions.height) || DEFAULT_HEIGHT;
 
@@ -97,6 +103,24 @@ const generateCertificatePdf = async (template, values) => {
 
   const fields = template.certificateFields || [];
   for (const field of fields) {
+    // QR fields render a PNG image sized by font_size (used as the box px).
+    if (isQrField(field)) {
+      const qrBytes = images[field.field_key];
+      if (!qrBytes) {
+        continue;
+      }
+      try {
+        const qrImage = await pdfDoc.embedPng(qrBytes);
+        const box = field.font_size || 96;
+        const x = field.x_position || 0;
+        const y = height - (field.y_position || 0) - box;
+        page.drawImage(qrImage, { x, y, width: box, height: box });
+      } catch {
+        // Bad QR bytes — skip rather than fail the whole render.
+      }
+      continue;
+    }
+
     const text = String(values[field.field_key] ?? '');
     if (!text) {
       continue;
@@ -123,4 +147,4 @@ const generateCertificatePdf = async (template, values) => {
   return pdfDoc.save();
 };
 
-module.exports = { generateCertificatePdf };
+module.exports = { generateCertificatePdf, isQrField };

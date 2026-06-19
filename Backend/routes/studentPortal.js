@@ -19,6 +19,7 @@ const {
   registerStudent,
   loginStudent,
   getStudentProfile,
+  getProfileStatus,
   updateStudentProfile
 } = require('../services/studentService');
 
@@ -65,7 +66,10 @@ const {
   submitQuizAttempt,
   getQuizResult
 } = require('../services/learningService');
-const { listStudentCertificates } = require('../services/certificateIssuanceService');
+const {
+  listStudentCertificates,
+  verifyCertificate
+} = require('../services/certificateIssuanceService');
 
 // ────────────────────────────────────────────
 // §8.10.1 — Student Account
@@ -217,6 +221,17 @@ router.get('/students/me', requireStudentAuth, async (req, res, next) => {
       req.lmsId,
       req.params.domain
     );
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/students/me/profile-status — missing-required check (Decision 35)
+router.get('/students/me/profile-status', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getProfileStatus(req.studentId, req.lmsId, req.params.domain);
 
     res.json({ success: true, data });
   } catch (error) {
@@ -476,6 +491,18 @@ router.get('/me/orders', requireStudentAuth, async (req, res, next) => {
 router.get('/me/certificates', requireStudentAuth, async (req, res, next) => {
   try {
     const data = await listStudentCertificates(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/verify/:serial — public certificate verification (Decision 28)
+router.get('/verify/:serial', async (req, res, next) => {
+  try {
+    const lms = await resolveLmsByDomain(req.params.domain);
+    const data = await verifyCertificate(lms._id, req.params.serial);
 
     res.json({ success: true, data });
   } catch (error) {
