@@ -423,22 +423,22 @@ Never allow a student to pay again for content they already have active access t
 - *Backend:* **Replace the hard 409-on-resubmit** with an attempt counter; store each attempt (or latest + best) on `quizSubmission`. Section-completion (for prereqs/certificate) reads the counting score (best or last). Re-evaluate completion after each attempt.
 - *Edge:* attempt consumed but essay still `pending` (Decision 23) — does it count against the limit? (Recommend: a pending-essay attempt is "submitted" but the quiz isn't "passed" until graded; define interaction with completion.)
 
-### Decision 23 — Essays graded by AI (Claude) on submit, with admin override
+### Decision 23 — Essays graded by an external AI grader on submit, with admin override
 
-**Decision:** On submission, an AI grades each essay against its reference answer + grading rubric, assigning points and written feedback immediately. Completion/pass proceeds on the AI score (no permanent `pending`). An admin can later review and override any AI score, which re-evaluates completion/certificate.
+**Decision:** On submission, an external AI grading service grades each essay against its reference answer + grading rubric, assigning points and written feedback. Completion/pass proceeds on the resulting score (no permanent `pending`). An admin can later review and override any AI score, which re-evaluates completion/certificate. The grader is provider-agnostic — the platform exposes a single grading seam and the AI service plugs in behind it.
 
 **Reason:** Delivers FR-09's explicit "rubric guides the AI" design and the product's AI-grading promise; instant feedback keeps the learning loop unblocked (no more certificate deadlock). Admin override is the human safety net for disputes/erratic scores.
 
 **Alternatives considered:**
-- *Manual admin grading only* — reliable but slow, unscalable, contradicts the AI framing; rejected.
+- *Manual admin grading only* — reliable but slow, unscalable, contradicts the AI framing; rejected as the only mode (but it doubles as the fallback when the grader is unavailable, and as the override surface).
 - *AI grade, auto-finalize (no override)* — fastest but no recourse for an unfair score; rejected (need the human safety net).
 
 **Impact:**
-- *UX (student):* Result screen shows AI score + per-essay feedback + outcome breakdown; a note that scores may be reviewed. No indefinite "pending."
-- *UX (admin):* A grading-review surface to inspect AI scores/feedback and override (with reason); override recomputes completion + may trigger/retract nothing (certs retained per Decision 9/13).
-- *Backend:* **New AI grading service using Claude** (latest model, e.g. `claude-opus-4-8` / a capable current model) — input: question, reference answer, rubric, student answer, max points; output: structured `{score, feedback, perRubricNotes}` validated server-side. Replace the `pending` placeholder in `learningService.submitQuizAttempt`; persist `aiScore`, `aiFeedback`, `overriddenScore?`, `gradedBy`. Handle AI latency/failure gracefully (queue + retry; temporary "grading…" state, not a hard block). Re-use rubric/reference already stored on the question.
-- *Edge:* AI service down → essay enters a transient "grading in progress" (retry), not permanent pending; very long answers (token limits); prompt-injection in student answers (instruct the grader to treat answer as untrusted content); cost controls per submission.
-- *⚠️ Flag:* First real external-AI dependency + secrets (API key) + per-grade cost — surface to stakeholders.
+- *UX (student):* Result screen shows the essay score + per-essay feedback + outcome breakdown; a note that scores may be reviewed. No indefinite "pending."
+- *UX (admin):* A grading-review surface to inspect scores/feedback and override (with reason); override recomputes completion + may trigger/retract nothing (certs retained per Decision 9/13).
+- *Backend:* **A grading seam** (`essayGradingService.gradeSubmissionEssays`) called synchronously from `learningService.submitQuizAttempt` after the submission is saved — input: question, reference answer, rubric, student answer, max points; output per essay: `{score, feedback}` validated server-side. Persist `aiScore`, `aiFeedback`, `overriddenScore?`, `gradedBy`, `gradedAt`; recomputation of section/course completion is done by the caller. The external grader is integrated behind this seam (provider/model is an implementation detail, not Claude-specific). Handle grader latency/failure gracefully (temporary "grading…" state, not a hard block). Re-use rubric/reference already stored on the question.
+- *Edge:* grader down → essay enters a transient "grading in progress" state (admin can grade/override manually), not permanent pending; very long answers (token limits); prompt-injection in student answers (instruct the grader to treat the answer as untrusted content); cost controls per submission.
+- *⚠️ Flag:* Introduces an external-AI dependency (credentials, per-grade cost) behind the grading seam — surface to stakeholders when the grader is integrated.
 
 ### Decision 24 — Default pass mark; failing keeps the section incomplete
 

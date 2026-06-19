@@ -10,7 +10,13 @@ const quizSchema = new Schema(
     created_at: { type: Date, default: Date.now },
     total_points: { type: Number, default: 0 },
     time_limit: { type: Number },
-    pass_percentage: { type: Number, default: 0 },
+    // Feature 4 (Decision 24) — null means "unset"; the learning service applies a
+    // platform default (50%) so an un-set pass mark isn't a silent always-pass gate.
+    pass_percentage: { type: Number, default: null },
+    // Feature 4 (Decision 22) — attempt policy. max_attempts null = unlimited.
+    max_attempts: { type: Number, default: 1 },
+    scoring_mode: { type: String, enum: ['best', 'last'], default: 'best' },
+    cooldown_minutes: { type: Number, default: 0 },
     questions: [{ type: ObjectId, ref: 'Question' }]
   },
   { timestamps: true }

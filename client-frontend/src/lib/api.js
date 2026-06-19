@@ -173,6 +173,12 @@ export const submitQuiz = (tenant, token, courseId, sectionId, payload) =>
     { method: 'POST', headers: authHeaders(token), body: JSON.stringify(payload) }
   );
 
+// Re-fetch a submission's result (e.g. after essays are graded).
+export const getQuizResult = (tenant, token, submissionId) =>
+  request(tenantPath(tenant, `/me/quiz-submissions/${encodeURIComponent(submissionId)}`), {
+    headers: authHeaders(token)
+  });
+
 export const getMyCertificates = (tenant, token) =>
   request(tenantPath(tenant, '/me/certificates'), { headers: authHeaders(token) });
 

@@ -13,6 +13,7 @@ import {
   getLearningOutcomes,
   getQuestions,
   getQuiz,
+  getQuizUsage,
   getQuizzes,
   removeQuestionFromQuiz,
   updateLearningOutcome,
@@ -41,13 +42,18 @@ const emptyQuestionForm = () => ({
 const emptyQuizForm = () => ({
   name: '',
   timeLimit: '',
+  passPercentage: 50,
+  unlimitedAttempts: false,
+  maxAttempts: 1,
+  scoringMode: 'best',
+  cooldownMinutes: 0,
   questionIds: []
 });
 
 export default function QuizzesPage() {
   const { currentLms } = useDashboard();
   const lmsId = currentLms ? currentLms.id : null;
-  const canManage = canManagePermission(currentLms, 'manage_courses');
+  const canManage = canManagePermission(currentLms, 'manage_assessments');
 
   const [activeTab, setActiveTab] = useState('outcomes');
   const [loading, setLoading] = useState(true);
@@ -72,6 +78,7 @@ export default function QuizzesPage() {
   const [quizForm, setQuizForm] = useState(emptyQuizForm());
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [selectedQuizDetail, setSelectedQuizDetail] = useState(null);
+  const [quizUsage, setQuizUsage] = useState([]);
 
   const loadAll = useCallback(async () => {
     if (!lmsId) {
@@ -243,20 +250,28 @@ export default function QuizzesPage() {
     setEditingQuiz(null);
     setQuizForm(emptyQuizForm());
     setSelectedQuizDetail(null);
+    setQuizUsage([]);
     setQuizModalOpen(true);
   };
 
   const openEditQuiz = async (item) => {
     setEditingQuiz(item);
     setQuizModalOpen(true);
+    setQuizUsage([]);
     setError('');
 
     try {
-      const detail = await getQuiz(lmsId, item.id);
+      const [detail, usage] = await Promise.all([getQuiz(lmsId, item.id), getQuizUsage(lmsId, item.id)]);
       setSelectedQuizDetail(detail);
+      setQuizUsage(usage || []);
       setQuizForm({
         name: detail.name,
         timeLimit: detail.timeLimit ?? '',
+        passPercentage: detail.passPercentage ?? 50,
+        unlimitedAttempts: detail.maxAttempts === null,
+        maxAttempts: detail.maxAttempts ?? 1,
+        scoringMode: detail.scoringMode || 'best',
+        cooldownMinutes: detail.cooldownMinutes ?? 0,
         questionIds: (detail.questions || []).map((question) => String(question.id))
       });
     } catch (loadError) {
@@ -289,6 +304,13 @@ export default function QuizzesPage() {
         lmsId,
         name: quizForm.name,
         timeLimit: quizForm.timeLimit ? Number(quizForm.timeLimit) : undefined,
+        passPercentage:
+          quizForm.passPercentage === '' || quizForm.passPercentage === null
+            ? null
+            : Number(quizForm.passPercentage),
+        maxAttempts: quizForm.unlimitedAttempts ? null : Number(quizForm.maxAttempts),
+        scoringMode: quizForm.scoringMode,
+        cooldownMinutes: Number(quizForm.cooldownMinutes) || 0,
         questionIds: quizForm.questionIds
       };
 
@@ -340,7 +362,7 @@ export default function QuizzesPage() {
       <div className="glass-panel rounded-2xl p-8 text-center">
         <h2 className="font-display text-2xl font-bold text-white">Assessment builder</h2>
         <p className="mt-2 text-gray-400">
-          You need the <span className="text-brand-gold">Manage courses</span> permission.
+          You need the <span className="text-brand-gold">Manage assessments</span> permission.
         </p>
       </div>
     );
@@ -655,6 +677,12 @@ export default function QuizzesPage() {
                       </option>
                     ))}
                   </select>
+                  {!questionForm.learningOutcomeId ? (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Optional — untagged questions only give students a “General” review, not
+                      topic-specific feedback.
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -699,7 +727,7 @@ export default function QuizzesPage() {
                 </div>
               ) : (
                 <div>
-                  <label className="mb-1.5 block text-sm text-gray-300">Grading rubric (for AI grading)</label>
+                  <label className="mb-1.5 block text-sm text-gray-300">Grading rubric &amp; reference answer (guides essay grading)</label>
                   <textarea
                     required
                     value={questionForm.gradingRubric}
@@ -757,6 +785,93 @@ export default function QuizzesPage() {
                     placeholder="Optional"
                     className={inputClassName}
                   />
+                </div>
+              </div>
+
+              {editingQuiz && quizUsage.length > 0 ? (
+                <p
+                  className={`rounded-lg border px-4 py-3 text-sm ${
+                    quizUsage.length > 1
+                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                      : 'border-brand-blue-lighter/60 bg-brand-blue/40 text-gray-300'
+                  }`}
+                >
+                  Used in {quizUsage.length} course section
+                  {quizUsage.length === 1 ? '' : 's'}
+                  {quizUsage.length > 1 ? ' — edits affect every course it appears in.' : '.'}
+                </p>
+              ) : null}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Pass mark (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={quizForm.passPercentage}
+                    onChange={(event) =>
+                      setQuizForm({ ...quizForm, passPercentage: event.target.value })
+                    }
+                    className={inputClassName}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Default 50% if left blank. Sections gated by this quiz unlock at or above the mark.
+                  </p>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Scoring</label>
+                  <select
+                    value={quizForm.scoringMode}
+                    onChange={(event) => setQuizForm({ ...quizForm, scoringMode: event.target.value })}
+                    className={inputClassName}
+                  >
+                    <option value="best" className="bg-brand-blue">
+                      Best score counts
+                    </option>
+                    <option value="last" className="bg-brand-blue">
+                      Last attempt counts
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Max attempts</label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="number"
+                      min={1}
+                      disabled={quizForm.unlimitedAttempts}
+                      value={quizForm.unlimitedAttempts ? '' : quizForm.maxAttempts}
+                      onChange={(event) =>
+                        setQuizForm({ ...quizForm, maxAttempts: event.target.value })
+                      }
+                      className={`${inputClassName} disabled:opacity-50`}
+                    />
+                    <label className="flex shrink-0 items-center gap-1.5 text-xs text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={quizForm.unlimitedAttempts}
+                        onChange={(event) =>
+                          setQuizForm({ ...quizForm, unlimitedAttempts: event.target.checked })
+                        }
+                        className="accent-[#FFD700]"
+                      />
+                      Unlimited
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm text-gray-300">Cooldown (minutes)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={quizForm.cooldownMinutes}
+                    onChange={(event) =>
+                      setQuizForm({ ...quizForm, cooldownMinutes: event.target.value })
+                    }
+                    className={inputClassName}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Wait time between attempts. 0 = no wait.</p>
                 </div>
               </div>
 

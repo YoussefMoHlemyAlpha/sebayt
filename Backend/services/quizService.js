@@ -8,6 +8,7 @@ const {
   deleteQuiz
 } = require('../models/quizModel');
 const { findQuestionsByIds } = require('../models/questionModel');
+const { findCoursesByLMS } = require('../models/courseModel');
 const { getMembershipContext, requirePermission } = require('./accessService');
 
 const assertValidObjectId = (value, label) => {
@@ -41,6 +42,10 @@ const serializeQuiz = (quiz) => {
     createdAt: quiz.created_at,
     totalPoints: quiz.total_points ?? 0,
     timeLimit: quiz.time_limit ?? null,
+    passPercentage: quiz.pass_percentage ?? null,
+    maxAttempts: quiz.max_attempts ?? null,
+    scoringMode: quiz.scoring_mode || 'best',
+    cooldownMinutes: quiz.cooldown_minutes ?? 0,
     questions: (quiz.questions || []).map(serializeQuestionRef).filter(Boolean)
   };
 };
@@ -105,9 +110,58 @@ const buildQuizPayload = async (lmsId, payload, existing) => {
 
   const { questionObjectIds, totalPoints } = await resolveQuizQuestions(lmsId, questionIds);
 
+  // Decision 24 — pass mark: null means "unset" (the learning service applies the
+  // platform default). An explicit 0–100 is honoured.
+  let passPercentage;
+  if (payload.passPercentage !== undefined) {
+    if (payload.passPercentage === null || payload.passPercentage === '') {
+      passPercentage = null;
+    } else {
+      passPercentage = Number(payload.passPercentage);
+      if (Number.isNaN(passPercentage) || passPercentage < 0 || passPercentage > 100) {
+        throw createError(400, 'Pass percentage must be between 0 and 100');
+      }
+    }
+  } else {
+    passPercentage = existing ? existing.pass_percentage ?? null : null;
+  }
+
+  // Decision 22 — max attempts: null = unlimited, otherwise an integer ≥ 1.
+  let maxAttempts;
+  if (payload.maxAttempts !== undefined) {
+    if (payload.maxAttempts === null || payload.maxAttempts === '') {
+      maxAttempts = null;
+    } else {
+      maxAttempts = Number(payload.maxAttempts);
+      if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+        throw createError(400, 'Max attempts must be a whole number of 1 or more (or unlimited)');
+      }
+    }
+  } else {
+    maxAttempts = existing ? existing.max_attempts ?? null : 1;
+  }
+
+  const scoringModeRaw =
+    payload.scoringMode !== undefined ? payload.scoringMode : existing?.scoring_mode;
+  const scoringMode = scoringModeRaw === 'last' ? 'last' : 'best';
+
+  let cooldownMinutes;
+  if (payload.cooldownMinutes !== undefined && payload.cooldownMinutes !== '') {
+    cooldownMinutes = Number(payload.cooldownMinutes);
+    if (Number.isNaN(cooldownMinutes) || cooldownMinutes < 0) {
+      throw createError(400, 'Cooldown minutes must be 0 or more');
+    }
+  } else {
+    cooldownMinutes = existing ? existing.cooldown_minutes ?? 0 : 0;
+  }
+
   return {
     name,
     time_limit: timeLimit,
+    pass_percentage: passPercentage,
+    max_attempts: maxAttempts,
+    scoring_mode: scoringMode,
+    cooldown_minutes: cooldownMinutes,
     questions: questionObjectIds,
     total_points: totalPoints
   };
@@ -154,7 +208,7 @@ const createQuizForLms = async (adminId, lmsId, payload) => {
     throw createError(400, 'lmsId is required');
   }
 
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const quizData = await buildQuizPayload(lmsId, payload);
   const quiz = await createQuiz({
@@ -173,7 +227,7 @@ const updateQuizForLms = async (adminId, lmsId, quizId, payload) => {
   }
 
   assertValidObjectId(quizId, 'Quiz id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const existing = await findQuizById(lmsId, quizId);
 
@@ -193,7 +247,7 @@ const addQuestionsToQuiz = async (adminId, lmsId, quizId, questionIds) => {
   }
 
   assertValidObjectId(quizId, 'Quiz id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const existing = await findQuizById(lmsId, quizId);
 
@@ -220,7 +274,7 @@ const removeQuestionFromQuiz = async (adminId, lmsId, quizId, questionId) => {
 
   assertValidObjectId(quizId, 'Quiz id');
   assertValidObjectId(questionId, 'Question id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const existing = await findQuizById(lmsId, quizId);
 
@@ -242,13 +296,57 @@ const removeQuestionFromQuiz = async (adminId, lmsId, quizId, questionId) => {
   return serializeQuiz(updated);
 };
 
+// Decision 25 — where is this quiz placed? Scan every course's sections for a
+// Quiz section whose Resource_ID is this quiz. Used for the editor's reuse
+// warning and the delete guard.
+const resolveQuizUsage = async (lmsId, quizId) => {
+  const courses = await findCoursesByLMS(lmsId);
+  const usage = [];
+  courses.forEach((course) => {
+    (course.Sections || []).forEach((section) => {
+      if (
+        section.Section_Type === 'Quiz' &&
+        section.Resource_ID &&
+        String(section.Resource_ID) === String(quizId)
+      ) {
+        usage.push({
+          courseId: String(course._id),
+          courseTitle: course.Title,
+          sectionId: String(section._id),
+          sectionTitle: section.Section_Title
+        });
+      }
+    });
+  });
+  return usage;
+};
+
+const getQuizUsage = async (adminId, lmsId, quizId) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+  assertValidObjectId(quizId, 'Quiz id');
+  await getMembershipContext(adminId, lmsId);
+
+  return resolveQuizUsage(lmsId, quizId);
+};
+
 const deleteQuizForLms = async (adminId, lmsId, quizId) => {
   if (!lmsId) {
     throw createError(400, 'lmsId is required');
   }
 
   assertValidObjectId(quizId, 'Quiz id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
+
+  // Decision 25 — block deletion of a quiz still placed in a course section.
+  const usage = await resolveQuizUsage(lmsId, quizId);
+  if (usage.length > 0) {
+    throw createError(
+      409,
+      `This quiz is used by ${usage.length} course section(s) — remove it from those sections before deleting`
+    );
+  }
 
   const deleted = await deleteQuiz(lmsId, quizId);
 
@@ -266,5 +364,6 @@ module.exports = {
   updateQuizForLms,
   addQuestionsToQuiz,
   removeQuestionFromQuiz,
-  deleteQuizForLms
+  deleteQuizForLms,
+  getQuizUsage
 };

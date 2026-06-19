@@ -19,6 +19,7 @@ const navItems = [
   { label: 'Instructors', href: '/dashboard/instructors' },
   { label: 'Media', href: '/dashboard/media' },
   { label: 'Quizzes', href: '/dashboard/quizzes' },
+  { label: 'Grading', href: '/dashboard/grading' },
   { label: 'Certificates', href: '/dashboard/certificates' },
   { label: 'Students', href: '/dashboard/students' },
   { label: 'Registration', href: '/dashboard/registration' },

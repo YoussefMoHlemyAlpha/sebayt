@@ -54,16 +54,45 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
     }
   };
 
+  const res = section.resource || {};
+  const attemptsRemaining = res.attemptsRemaining; // null = unlimited
+  const noAttemptsLeft = attemptsRemaining !== null && attemptsRemaining !== undefined && attemptsRemaining <= 0;
+  const cooldownUntil = res.cooldownUntil ? new Date(res.cooldownUntil) : null;
+  const cooldownActive = cooldownUntil && cooldownUntil.getTime() > Date.now();
+  const canAttempt = !noAttemptsLeft && !cooldownActive;
+
+  const attemptsLine = () => {
+    const parts = [];
+    if (res.maxAttempts === null || res.maxAttempts === undefined) {
+      parts.push('Unlimited attempts');
+    } else {
+      parts.push(`${attemptsRemaining ?? res.maxAttempts} of ${res.maxAttempts} attempts left`);
+    }
+    if (res.scoringMode) {
+      parts.push(res.scoringMode === 'last' ? 'last attempt counts' : 'best score counts');
+    }
+    return parts.join(' · ');
+  };
+
   if (phase === 'result' && result) {
     return (
       <div>
         <div className="site-quiz-result">
           <div className="site-quiz-score">{result.scorePercent}%</div>
           <p className="site-progress-label">
-            {result.passed ? '✓ Passed' : 'Not passed yet — you can review and retry.'}
-            {result.pendingManualGrading ? ' · Essay answers await grading.' : ''}
+            {result.gradingPending
+              ? 'Submitted — essay answers are awaiting grading.'
+              : result.passed
+                ? '✓ Passed'
+                : 'Not passed yet — you can review and retry.'}
           </p>
+          {(res.bestScore !== null && res.bestScore !== undefined) ? (
+            <p className="site-progress-label">
+              Best {res.bestScore}% · last {res.lastScore}% ({res.scoringMode === 'last' ? 'last counts' : 'best counts'})
+            </p>
+          ) : null}
         </div>
+
         <h3>Performance by learning outcome</h3>
         {(result.outcomeBreakdown || []).map((row) => (
           <div key={row.learningOutcome} className="site-outcome-row" data-review={row.needsReview}>
@@ -73,11 +102,37 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
             </strong>
           </div>
         ))}
+
+        {(result.essays || []).length ? (
+          <>
+            <h3>Essay feedback</h3>
+            {result.essays.map((essay) => (
+              <div key={essay.questionId} className="site-essay-feedback">
+                {essay.pending ? (
+                  <span className="site-badge-pill">Awaiting grading</span>
+                ) : (
+                  <>
+                    <strong>{essay.score}% awarded</strong>
+                    {essay.feedback ? <p className="site-progress-label">{essay.feedback}</p> : null}
+                  </>
+                )}
+              </div>
+            ))}
+            <p className="site-help">Scores may be reviewed by an instructor.</p>
+          </>
+        ) : null}
+
         <div className="site-player-actions">
-          {!result.passed ? (
+          {!result.passed && canAttempt ? (
             <button type="button" className="site-button site-button-primary" onClick={begin} disabled={busy}>
               Try again
             </button>
+          ) : null}
+          {!result.passed && noAttemptsLeft ? (
+            <p className="site-progress-label">No attempts remaining.</p>
+          ) : null}
+          {!result.passed && cooldownActive ? (
+            <p className="site-progress-label">You can retry after {cooldownUntil.toLocaleString()}.</p>
           ) : null}
         </div>
       </div>
@@ -133,15 +188,26 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
     <div>
       {error ? <p className="site-form-error">{error}</p> : null}
       <p className="site-progress-label">
-        {section.resource ? `${section.resource.questionCount} question(s)` : 'Quiz'}
-        {section.resource && section.resource.passPercentage
-          ? ` · pass mark ${section.resource.passPercentage}%`
-          : ''}
+        {res.questionCount ? `${res.questionCount} question(s)` : 'Quiz'}
+        {res.passPercentage ? ` · pass mark ${res.passPercentage}%` : ''}
       </p>
+      <p className="site-progress-label">{attemptsLine()}</p>
+      {(res.bestScore !== null && res.bestScore !== undefined) ? (
+        <p className="site-progress-label">Best {res.bestScore}% · last {res.lastScore}%</p>
+      ) : null}
+      {cooldownActive ? (
+        <p className="site-progress-label">Cooling down — you can retry after {cooldownUntil.toLocaleString()}.</p>
+      ) : null}
       <div className="site-player-actions">
-        <button type="button" className="site-button site-button-primary" onClick={begin} disabled={busy}>
+        <button
+          type="button"
+          className="site-button site-button-primary"
+          onClick={begin}
+          disabled={busy || !canAttempt}
+        >
           {section.status === 'completed' ? 'Retake quiz' : 'Start quiz'}
         </button>
+        {noAttemptsLeft ? <p className="site-progress-label">No attempts remaining.</p> : null}
       </div>
     </div>
   );

@@ -721,3 +721,29 @@ export const deleteQuiz = async (lmsId, quizId) => {
     method: 'DELETE'
   });
 };
+
+// Which course sections place this quiz (Decision 25 — reuse warning).
+export const getQuizUsage = async (lmsId, quizId) => {
+  return authedRequest(`/quizzes/${quizId}/usage?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+// ----- Quiz submissions / grading (Decision 23) -----
+
+export const getQuizSubmissions = async (lmsId, { quizId, courseId, pendingOnly } = {}) => {
+  const params = new URLSearchParams({ lmsId });
+  if (quizId) params.set('quizId', quizId);
+  if (courseId) params.set('courseId', courseId);
+  if (pendingOnly) params.set('pending', 'true');
+  return authedRequest(`/quiz-submissions?${params.toString()}`);
+};
+
+export const getQuizSubmission = async (lmsId, submissionId) => {
+  return authedRequest(`/quiz-submissions/${submissionId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const overrideEssayGrade = async (lmsId, submissionId, questionId, { score, reason }) => {
+  return authedRequest(`/quiz-submissions/${submissionId}/answers/${questionId}/grade`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, score, reason })
+  });
+};

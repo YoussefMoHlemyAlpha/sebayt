@@ -8,7 +8,8 @@ const {
   updateQuizForLms,
   addQuestionsToQuiz,
   removeQuestionFromQuiz,
-  deleteQuizForLms
+  deleteQuizForLms,
+  getQuizUsage
 } = require('../services/quizService');
 
 router.get('/', requireAuth, async (req, res, next) => {
@@ -27,6 +28,17 @@ router.post('/', requireAuth, async (req, res, next) => {
     const data = await createQuizForLms(req.adminId, lmsId, payload);
 
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/quizzes/:id/usage?lmsId= — which course sections place this quiz (Decision 25)
+router.get('/:id/usage', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getQuizUsage(req.adminId, req.query.lmsId, req.params.id);
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

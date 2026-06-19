@@ -19,7 +19,9 @@ const {
 } = require('../models/courseProgress');
 const {
   createSubmission,
-  findSubmissionById
+  findSubmissionById,
+  findSubmissionsByPlacement,
+  countSubmittedAttempts
 } = require('../models/quizSubmission');
 const {
   canAccessCourse,
@@ -30,6 +32,37 @@ const { findCoursesByLMS } = require('../models/courseModel');
 
 // Decision 13/14 — renewal-nudge + extension-eligibility window (days).
 const EXPIRING_SOON_DAYS = 14;
+
+// Decision 24 — platform default pass mark applied when a quiz leaves pass_percentage unset.
+const DEFAULT_PASS_PERCENTAGE = 50;
+
+const resolveEffectivePassMark = (quiz) => {
+  const value = quiz && quiz.pass_percentage;
+  return value === null || value === undefined ? DEFAULT_PASS_PERCENTAGE : value;
+};
+
+// Final per-question score for grading math: an admin override wins, then the AI
+// score, then the auto-graded MCQ Score (Decision 23).
+const finalAnswerScore = (answer) => {
+  if (answer.overriddenScore !== null && answer.overriddenScore !== undefined) {
+    return Number(answer.overriddenScore) || 0;
+  }
+  if (answer.aiScore !== null && answer.aiScore !== undefined) {
+    return Number(answer.aiScore) || 0;
+  }
+  return Number(answer.Score) || 0;
+};
+
+// Decision 22/23 — a submission's current score % and whether any essay is still
+// awaiting grading (which holds the section from passing).
+const computeSubmissionScore = (submission) => {
+  const answers = submission.question_answers || [];
+  const earned = answers.reduce((sum, a) => sum + finalAnswerScore(a), 0);
+  const maxScore = submission.maxScore || 0;
+  const scorePercent = maxScore > 0 ? Math.round((earned / maxScore) * 100) : 0;
+  const hasPending = answers.some((a) => a.pending);
+  return { earned, maxScore, scorePercent, hasPending };
+};
 
 const isExpiringSoon = (expiresAt) => {
   if (!expiresAt) {
@@ -114,8 +147,12 @@ const resolveSectionResource = async (lmsId, section) => {
       quizId: String(quiz._id),
       name: quiz.name,
       questionCount: (quiz.questions || []).length,
-      passPercentage: quiz.pass_percentage || 0,
-      timeLimit: quiz.time_limit || null
+      passPercentage: resolveEffectivePassMark(quiz),
+      timeLimit: quiz.time_limit || null,
+      // Decision 22 — attempt policy (per-student state is added by the caller).
+      maxAttempts: quiz.max_attempts ?? null,
+      scoringMode: quiz.scoring_mode || 'best',
+      cooldownMinutes: quiz.cooldown_minutes ?? 0
     };
   }
 
@@ -130,6 +167,111 @@ const resolveSectionResource = async (lmsId, section) => {
     url: media.File_URL,
     fileType: media.File_Type
   };
+};
+
+// ── Attempts & counting score (Decisions 22 / 24) ──
+
+// Per-student attempt state for a quiz placement: attempts used/remaining,
+// cooldown unlock time, and best/last counting scores.
+const resolveAttemptState = async (lmsId, studentId, quizId, courseId, sectionId, resource) => {
+  const submissions = await findSubmissionsByPlacement(lmsId, studentId, quizId, courseId, sectionId);
+  const attemptsUsed = submissions.length;
+  const maxAttempts = resource.maxAttempts ?? null;
+  const attemptsRemaining = maxAttempts === null ? null : Math.max(0, maxAttempts - attemptsUsed);
+
+  let cooldownUntil = null;
+  const cooldown = resource.cooldownMinutes || 0;
+  if (cooldown > 0 && submissions.length > 0) {
+    const lastEnd = submissions[0]['End-time'];
+    if (lastEnd) {
+      const until = new Date(new Date(lastEnd).getTime() + cooldown * 60 * 1000);
+      if (until.getTime() > Date.now()) {
+        cooldownUntil = until;
+      }
+    }
+  }
+
+  const scores = submissions.map((s) => computeSubmissionScore(s).scorePercent);
+  const bestScore = scores.length ? Math.max(...scores) : null;
+  const lastScore = submissions.length ? computeSubmissionScore(submissions[0]).scorePercent : null;
+
+  return { attemptsUsed, attemptsRemaining, cooldownUntil, bestScore, lastScore };
+};
+
+// Re-derive a quiz section's completion from its submissions using the quiz's
+// scoring mode (best/last) and effective pass mark. Single source of truth used by
+// both submit and admin override. Triggers certificate issuance on first 100%.
+const recomputeSectionFromSubmissions = async (lmsId, studentId, courseId, sectionId) => {
+  const course = await findCourseById(lmsId, courseId);
+  if (!course) {
+    return;
+  }
+  const section = (course.Sections || []).find((s) => String(s._id) === String(sectionId));
+  if (!section || section.Section_Type !== 'Quiz') {
+    return;
+  }
+  const quiz = await findQuizById(lmsId, section.Resource_ID);
+  if (!quiz) {
+    return;
+  }
+
+  const submissions = await findSubmissionsByPlacement(
+    lmsId,
+    studentId,
+    section.Resource_ID,
+    courseId,
+    sectionId
+  );
+  if (submissions.length === 0) {
+    return;
+  }
+
+  const scored = submissions.map((submission) => ({
+    submission,
+    ...computeSubmissionScore(submission)
+  }));
+
+  // Pick the counting attempt per scoring mode. `best` only counts fully-graded
+  // attempts toward passing; if none are fully graded, fall back to the latest for
+  // display (it will read as in_progress because an essay is still pending).
+  let counting;
+  if ((quiz.scoring_mode || 'best') === 'last') {
+    counting = scored[0]; // submissions are newest-first
+  } else {
+    const graded = scored.filter((s) => !s.hasPending);
+    counting = graded.length
+      ? graded.reduce((top, s) => (s.scorePercent > top.scorePercent ? s : top))
+      : scored[0];
+  }
+
+  const effectivePass = resolveEffectivePassMark(quiz);
+  const passed = !counting.hasPending && counting.scorePercent >= effectivePass;
+
+  const progress = await getOrCreateProgress(lmsId, studentId, courseId);
+  const progressMap = indexSections(progress);
+  const existing = progressMap.get(String(section._id));
+  const entry = existing || { section_id: section._id, section_type: 'Quiz' };
+  entry.section_type = 'Quiz';
+  entry.percent = counting.scorePercent;
+  entry.score = counting.scorePercent;
+  entry.quiz_submission_id = counting.submission._id;
+  entry.status = passed ? 'completed' : 'in_progress';
+  if (passed && !entry.completed_at) {
+    entry.completed_at = new Date();
+  }
+  if (!existing) {
+    progress.sections.push(entry);
+  }
+
+  const justCompleted = recomputeCompletion(progress, (course.Sections || []).length);
+  await saveProgress(progress);
+
+  if (justCompleted) {
+    const { issueIfEligible } = require('./certificateIssuanceService');
+    await issueIfEligible(lmsId, studentId, courseId).catch(() => {});
+  }
+
+  return { sectionStatus: entry.status, scorePercent: counting.scorePercent, passed };
 };
 
 // ── Public API ──
@@ -229,6 +371,28 @@ const getCourseForLearning = async (lmsId, studentId, courseId) => {
       };
     })
   );
+
+  // Decision 22 — enrich quiz sections with per-student attempt state so the
+  // player can show attempts-remaining / cooldown / best+last score.
+  if (!locked) {
+    await Promise.all(
+      sections.map(async (s) => {
+        const courseSection = (course.Sections || [])[s.index];
+        if (!s.resource || s.resource.kind !== 'Quiz' || !courseSection) {
+          return;
+        }
+        const attemptState = await resolveAttemptState(
+          lmsId,
+          studentId,
+          courseSection.Resource_ID,
+          courseId,
+          s.id,
+          s.resource
+        );
+        s.resource = { ...s.resource, ...attemptState };
+      })
+    );
+  }
 
   const completedCount = sections.filter((s) => s.status === 'completed').length;
 
@@ -336,12 +500,16 @@ const updateSectionProgress = async (lmsId, studentId, courseId, sectionId, payl
 };
 
 module.exports = {
-  // shared helpers reused by quiz-taking (Phase 4)
+  // shared helpers reused by quiz-taking (Phase 4) + grading (Feature 4) + tests
   assertValidObjectId,
   indexSections,
   isSectionLocked,
   recomputeCompletion,
   resolveSectionResource,
+  resolveEffectivePassMark,
+  computeSubmissionScore,
+  recomputeSectionFromSubmissions,
+  DEFAULT_PASS_PERCENTAGE,
   // public
   listMyCourses,
   getCourseForLearning,
@@ -388,6 +556,26 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
     throw createError(404, 'Quiz was not found');
   }
 
+  // Decision 22 — enforce the per-placement attempt limit and cooldown.
+  const priorAttempts = await findSubmissionsByPlacement(
+    lmsId,
+    studentId,
+    quiz._id,
+    courseId,
+    section._id
+  );
+  const maxAttempts = quiz.max_attempts ?? null;
+  if (maxAttempts !== null && priorAttempts.length >= maxAttempts) {
+    throw createError(403, 'No attempts remaining for this quiz');
+  }
+  const cooldown = quiz.cooldown_minutes || 0;
+  if (cooldown > 0 && priorAttempts.length > 0 && priorAttempts[0]['End-time']) {
+    const until = new Date(new Date(priorAttempts[0]['End-time']).getTime() + cooldown * 60 * 1000);
+    if (until.getTime() > Date.now()) {
+      throw createError(403, `This quiz is cooling down — you can retry after ${until.toISOString()}`);
+    }
+  }
+
   const questionIds = (quiz.questions || []).map((q) => q._id);
 
   const submission = await createSubmission({
@@ -396,6 +584,7 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
     StudentId: studentId,
     course_id: courseId,
     section_id: section._id,
+    attempt_number: priorAttempts.length + 1,
     Status: 'in-progress',
     'Start-time': new Date(),
     questionIdsSnapshot: questionIds,
@@ -407,7 +596,9 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
     quizId: String(quiz._id),
     name: quiz.name,
     timeLimit: quiz.time_limit || null,
-    passPercentage: quiz.pass_percentage || 0,
+    passPercentage: resolveEffectivePassMark(quiz),
+    attemptNumber: priorAttempts.length + 1,
+    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - priorAttempts.length - 1),
     questions: (quiz.questions || []).map((q) => ({
       id: String(q._id),
       questionText: q.questionText,
@@ -440,6 +631,8 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
   ) {
     throw createError(404, 'Quiz attempt was not found');
   }
+  // Decision 22 — only the in-progress attempt can be submitted; multiple attempts
+  // are allowed (no hard 409 on the placement, just per-attempt idempotency).
   if (submission.Status === 'submitted') {
     throw createError(409, 'This quiz attempt was already submitted');
   }
@@ -528,47 +721,45 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
   submission['End-time'] = new Date();
   await submission.save();
 
-  // Section completion: pass when the (auto-graded) score meets the threshold.
-  const scorePercent = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
-  const passed = scorePercent >= (quiz.pass_percentage || 0);
-
-  const progress = await getOrCreateProgress(lmsId, studentId, courseId);
-  const progressMap = indexSections(progress);
-  const existing = progressMap.get(String(section._id));
-  const sectionEntry = existing || {
-    section_id: section._id,
-    section_type: 'Quiz'
-  };
-  sectionEntry.section_type = 'Quiz';
-  sectionEntry.percent = scorePercent;
-  sectionEntry.score = scorePercent;
-  sectionEntry.quiz_submission_id = submission._id;
-  sectionEntry.status = passed ? 'completed' : 'in_progress';
-  if (passed && !sectionEntry.completed_at) {
-    sectionEntry.completed_at = new Date();
-  }
-  if (!existing) {
-    progress.sections.push(sectionEntry);
+  // Decision 23 — hand essays to the external grading seam (synchronous). A failure
+  // here must NOT fail the student's submit; essays simply stay "grading…".
+  if (hasPending) {
+    try {
+      const { gradeSubmissionEssays } = require('./essayGradingService');
+      await gradeSubmissionEssays(lmsId, submission);
+    } catch (gradingError) {
+      // Leave essays pending; admin can grade/override. Never block submit.
+    }
   }
 
-  const justCompleted = recomputeCompletion(progress, (course.Sections || []).length);
-  await saveProgress(progress);
+  // Decision 22/24 — derive section/course completion from ALL attempts via the
+  // shared counting-score logic (best/last + effective pass mark + pending hold).
+  const sectionState = await recomputeSectionFromSubmissions(
+    lmsId,
+    studentId,
+    courseId,
+    section._id
+  );
 
-  if (justCompleted) {
-    const { issueIfEligible } = require('./certificateIssuanceService');
-    await issueIfEligible(lmsId, studentId, courseId).catch(() => {});
-  }
+  const finalScore = computeSubmissionScore(submission);
+  const attemptsUsed = await countSubmittedAttempts(lmsId, studentId, quiz._id, courseId, section._id);
+  const maxAttempts = quiz.max_attempts ?? null;
+  const progress = await findProgress(lmsId, studentId, courseId);
 
   return {
     submissionId: String(submission._id),
-    totalScore,
+    totalScore: finalScore.earned,
     maxScore,
-    scorePercent,
-    passed,
-    pendingManualGrading: hasPending,
+    scorePercent: finalScore.scorePercent,
+    passed: sectionState ? sectionState.passed : false,
+    gradingPending: finalScore.hasPending,
+    pendingManualGrading: finalScore.hasPending,
     outcomeBreakdown,
-    sectionStatus: sectionEntry.status,
-    courseCompleted: progress.completed
+    sectionStatus: sectionState ? sectionState.sectionStatus : 'in_progress',
+    scoringMode: quiz.scoring_mode || 'best',
+    attemptsUsed,
+    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - attemptsUsed),
+    courseCompleted: progress ? progress.completed : false
   };
 };
 
@@ -579,16 +770,29 @@ const getQuizResult = async (lmsId, studentId, submissionId) => {
     throw createError(404, 'Quiz attempt was not found');
   }
 
+  const { earned, scorePercent, hasPending } = computeSubmissionScore(submission);
+
+  // Per-essay feedback so the student can see graded/awaiting state.
+  const essays = (submission.question_answers || [])
+    .filter((a) => a.pending || a.aiFeedback || a.gradedBy)
+    .map((a) => ({
+      questionId: String(a.question_id),
+      score: a.overriddenScore ?? a.aiScore ?? null,
+      feedback: a.aiFeedback || '',
+      gradedBy: a.gradedBy || null,
+      pending: Boolean(a.pending)
+    }));
+
   return {
     submissionId: String(submission._id),
     status: submission.Status,
-    totalScore: submission.totalScore || 0,
+    totalScore: earned,
     maxScore: submission.maxScore || 0,
-    scorePercent: submission.maxScore
-      ? Math.round((submission.totalScore / submission.maxScore) * 100)
-      : 0,
+    scorePercent,
     outcomeBreakdown: submission.outcomeBreakdown || [],
-    pendingManualGrading: (submission.question_answers || []).some((a) => a.pending)
+    gradingPending: hasPending,
+    pendingManualGrading: hasPending,
+    essays
   };
 };
 

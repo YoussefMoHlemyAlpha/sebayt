@@ -74,7 +74,7 @@ const createLearningOutcomeForLms = async (adminId, lmsId, payload) => {
     throw createError(400, 'lmsId is required');
   }
 
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const outcomeData = buildLearningOutcomePayload(payload);
   const outcome = await createLearningOutcome({
@@ -91,7 +91,7 @@ const updateLearningOutcomeForLms = async (adminId, lmsId, outcomeId, payload) =
   }
 
   assertValidObjectId(outcomeId, 'Learning outcome id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const existing = await findLearningOutcomeById(lmsId, outcomeId);
 
@@ -111,7 +111,7 @@ const deleteLearningOutcomeForLms = async (adminId, lmsId, outcomeId) => {
   }
 
   assertValidObjectId(outcomeId, 'Learning outcome id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const deleted = await deleteLearningOutcome(lmsId, outcomeId);
 

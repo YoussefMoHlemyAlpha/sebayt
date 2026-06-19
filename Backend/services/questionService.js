@@ -181,7 +181,7 @@ const createQuestionForLms = async (adminId, lmsId, payload) => {
     throw createError(400, 'lmsId is required');
   }
 
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const questionData = await buildQuestionPayload(lmsId, payload);
   const question = await createQuestion({
@@ -200,7 +200,7 @@ const updateQuestionForLms = async (adminId, lmsId, questionId, payload) => {
   }
 
   assertValidObjectId(questionId, 'Question id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const existing = await findQuestionById(lmsId, questionId);
 
@@ -220,7 +220,7 @@ const deleteQuestionForLms = async (adminId, lmsId, questionId) => {
   }
 
   assertValidObjectId(questionId, 'Question id');
-  await requirePermission(adminId, lmsId, 'manage_courses');
+  await requirePermission(adminId, lmsId, 'manage_assessments');
 
   const deleted = await deleteQuestion(lmsId, questionId);
 
