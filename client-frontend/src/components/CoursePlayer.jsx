@@ -149,7 +149,7 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
             <h3>{i + 1}. {q.questionText} <span className="site-badge-pill">{q.points} pts</span></h3>
             {q.questionImage ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={assetUrl(q.questionImage)} alt="" style={{ maxWidth: '100%', borderRadius: '0.5rem', marginBottom: '0.7rem' }} />
+              <img src={assetUrl(q.questionImage)} alt="" style={{ maxWidth: '100%', borderRadius: 'var(--site-card-radius)', marginBottom: '0.7rem' }} />
             ) : null}
             {q.questionType === 'MCQ' ? (
               (q.options || []).map((opt, idx) => (

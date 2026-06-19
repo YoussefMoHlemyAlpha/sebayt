@@ -123,6 +123,34 @@ const cleanText = (value, fallback, maxLength) => {
   return text.slice(0, maxLength);
 };
 
+// Sanitize a repeatable list of content rows (benefits, testimonials). Each row
+// is whitelisted to known string fields, trimmed/capped, and dropped if its
+// required field is empty. Returns at most `maxItems` rows.
+const cleanList = (value, { fields, requiredField, maxItems, fallback = [] }) => {
+  // Key absent (never configured) → seed with defaults. An explicit array
+  // (even empty, i.e. admin cleared every row) is respected as-is.
+  if (value === undefined || value === null) {
+    return fallback;
+  }
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((row) => {
+      if (!row || typeof row !== 'object') {
+        return null;
+      }
+      const cleaned = {};
+      fields.forEach(({ key, maxLength }) => {
+        cleaned[key] = cleanText(row[key], '', maxLength);
+      });
+      return cleaned;
+    })
+    .filter((row) => row && row[requiredField])
+    .slice(0, maxItems);
+};
+
 const normalizeWebsiteConfiguration = (payload, lmsName) => {
   const defaults = getDefaultWebsiteConfiguration(lmsName);
   const website = payload || {};
@@ -186,21 +214,87 @@ const normalizeWebsiteConfiguration = (payload, lmsName) => {
       ),
       heroImage: cleanText(content.heroImage, '', 2000),
       favicon: cleanText(content.favicon, '', 2000),
+      categoriesEyebrow: cleanText(
+        content.categoriesEyebrow,
+        defaults.content.categoriesEyebrow,
+        80
+      ),
+      categoriesTitle: cleanText(
+        content.categoriesTitle,
+        defaults.content.categoriesTitle,
+        120
+      ),
+      coursesEyebrow: cleanText(
+        content.coursesEyebrow,
+        defaults.content.coursesEyebrow,
+        80
+      ),
+      coursesTitle: cleanText(content.coursesTitle, defaults.content.coursesTitle, 120),
+      benefitsEyebrow: cleanText(
+        content.benefitsEyebrow,
+        defaults.content.benefitsEyebrow,
+        80
+      ),
       benefitsTitle: cleanText(
         content.benefitsTitle,
         defaults.content.benefitsTitle,
         120
+      ),
+      benefitsDescription: cleanText(
+        content.benefitsDescription,
+        defaults.content.benefitsDescription,
+        240
+      ),
+      benefits: cleanList(content.benefits, {
+        fields: [
+          { key: 'title', maxLength: 80 },
+          { key: 'description', maxLength: 240 }
+        ],
+        requiredField: 'title',
+        maxItems: 8,
+        fallback: defaults.content.benefits
+      }),
+      instructorsEyebrow: cleanText(
+        content.instructorsEyebrow,
+        defaults.content.instructorsEyebrow,
+        80
+      ),
+      instructorsTitle: cleanText(
+        content.instructorsTitle,
+        defaults.content.instructorsTitle,
+        120
+      ),
+      testimonialsEyebrow: cleanText(
+        content.testimonialsEyebrow,
+        defaults.content.testimonialsEyebrow,
+        80
       ),
       testimonialsTitle: cleanText(
         content.testimonialsTitle,
         defaults.content.testimonialsTitle,
         120
       ),
+      testimonials: cleanList(content.testimonials, {
+        fields: [
+          { key: 'quote', maxLength: 400 },
+          { key: 'author', maxLength: 80 },
+          { key: 'role', maxLength: 80 }
+        ],
+        requiredField: 'quote',
+        maxItems: 12,
+        fallback: defaults.content.testimonials
+      }),
+      ctaEyebrow: cleanText(content.ctaEyebrow, defaults.content.ctaEyebrow, 80),
       ctaTitle: cleanText(content.ctaTitle, defaults.content.ctaTitle, 120),
       ctaDescription: cleanText(
         content.ctaDescription,
         defaults.content.ctaDescription,
         240
+      ),
+      footerTagline: cleanText(
+        content.footerTagline,
+        defaults.content.footerTagline,
+        160
       )
     },
     sections: orderedIds.map((id) => ({

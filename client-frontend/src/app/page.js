@@ -65,89 +65,65 @@ const EmptyImage = ({ label }) => (
   </div>
 );
 
-const StatsSection = ({ catalog }) => (
-  <section className="site-section site-stats" aria-label="Academy statistics">
-    {[
-      [catalog.courses.length || '12+', 'Practical courses'],
-      [catalog.instructors.length || '6+', 'Expert instructors'],
-      ['4.9/5', 'Learner rating'],
-      ['24/7', 'Learning access']
-    ].map(([value, label]) => (
-      <div key={label}>
-        <strong>{value}</strong>
-        <span>{label}</span>
-      </div>
-    ))}
-  </section>
-);
+// Real, admin-sourced metrics only — no fabricated ratings/uptime. Hidden when
+// the academy has nothing to count yet.
+const StatsSection = ({ catalog }) => {
+  const stats = [
+    [catalog.courses.length, 'Courses'],
+    [catalog.instructors.length, 'Instructors'],
+    [catalog.categories.length, 'Categories'],
+    [(catalog.bundles || []).length, 'Bundles']
+  ].filter(([value]) => value > 0);
 
-const CategoriesSection = ({ catalog }) => {
-  const realCategories = catalog.categories.length > 0;
-  const categories = realCategories
-    ? catalog.categories
-    : [
-        { id: 'business', name: 'Business & Leadership' },
-        { id: 'technology', name: 'Technology' },
-        { id: 'creative', name: 'Creative Skills' }
-      ];
+  if (stats.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="site-section site-stats" aria-label="Academy statistics">
+      {stats.map(([value, label]) => (
+        <div key={label}>
+          <strong>{value}</strong>
+          <span>{label}</span>
+        </div>
+      ))}
+    </section>
+  );
+};
+
+const CategoriesSection = ({ catalog, content }) => {
+  if (catalog.categories.length === 0) {
+    return null;
+  }
 
   return (
     <section id="categories" className="site-section">
-      <SectionHeading eyebrow="Explore your path" title="Learn what moves you forward" />
+      <SectionHeading eyebrow={content.categoriesEyebrow} title={content.categoriesTitle} />
       <div className="site-category-grid">
-        {categories.map((category, index) => {
-          const href = realCategories ? `/categories/${category.id}` : '/courses';
-          return (
-            <Link className="site-category-card" key={category.id} href={href}>
-              {category.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={assetUrl(category.photo)} alt="" />
-              ) : (
-                <span className="site-category-icon">{['✦', '⌁', '◇', '↗'][index % 4]}</span>
-              )}
-              <div>
-                <h3>{category.name}</h3>
-                <p>Explore courses</p>
-              </div>
-              <span aria-hidden="true">→</span>
-            </Link>
-          );
-        })}
+        {catalog.categories.map((category, index) => (
+          <Link className="site-category-card" key={category.id} href={`/categories/${category.id}`}>
+            {category.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={assetUrl(category.photo)} alt="" />
+            ) : (
+              <span className="site-category-icon">{['✦', '⌁', '◇', '↗'][index % 4]}</span>
+            )}
+            <div>
+              <h3>{category.name}</h3>
+              <p>Explore courses</p>
+            </div>
+            <span aria-hidden="true">→</span>
+          </Link>
+        ))}
       </div>
     </section>
   );
 };
 
-const CoursesSection = ({ catalog, commerceEnabled, currency }) => {
-  const realCourses = catalog.courses.length > 0;
-  const courses = realCourses
-    ? catalog.courses
-    : [
-          {
-            id: 'course-1',
-            title: 'Foundations for meaningful progress',
-            description: 'A practical learning journey built for real-world growth.',
-            category: 'Featured',
-            instructor: 'Academy team',
-            lessons: 8
-          },
-          {
-            id: 'course-2',
-            title: 'Turn knowledge into confident action',
-            description: 'Learn through clear lessons, guided practice, and useful feedback.',
-            category: 'Popular',
-            instructor: 'Academy team',
-            lessons: 12
-          },
-          {
-            id: 'course-3',
-            title: 'Build skills that keep compounding',
-            description: 'A focused path from first principles to practical capability.',
-            category: 'New',
-            instructor: 'Academy team',
-            lessons: 10
-          }
-        ];
+const CoursesSection = ({ catalog, content, commerceEnabled, currency }) => {
+  if (catalog.courses.length === 0) {
+    return null;
+  }
 
   const priceLabel = (course) => {
     if (!commerceEnabled) return 'Start learning →';
@@ -159,84 +135,76 @@ const CoursesSection = ({ catalog, commerceEnabled, currency }) => {
   return (
     <section id="courses" className="site-section">
       <SectionHeading
-        eyebrow="Featured learning"
-        title="Courses designed for momentum"
+        eyebrow={content.coursesEyebrow}
+        title={content.coursesTitle}
         action="View all courses"
         actionHref="/courses"
       />
       <div className="site-course-grid">
-        {courses.map((course, index) => {
-          const href = realCourses ? `/courses/${course.id}` : '/courses';
-          return (
-            <Link className="site-course-card" key={course.id} href={href}>
-              <div className="site-course-image">
-                {course.thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={assetUrl(course.thumbnail)} alt="" />
-                ) : (
-                  <EmptyImage label={`0${index + 1}`} />
-                )}
-                <span className="site-course-badge">{course.category || 'Course'}</span>
+        {catalog.courses.map((course, index) => (
+          <Link className="site-course-card" key={course.id} href={`/courses/${course.id}`}>
+            <div className="site-course-image">
+              {course.thumbnail ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={assetUrl(course.thumbnail)} alt="" />
+              ) : (
+                <EmptyImage label={`0${index + 1}`} />
+              )}
+              <span className="site-course-badge">{course.category || 'Course'}</span>
+            </div>
+            <div className="site-course-content">
+              {course.instructor ? <p>{course.instructor}</p> : null}
+              <h3>{course.title}</h3>
+              <span>{course.description}</span>
+              <div className="site-course-meta">
+                <span>{course.lessons || 0} lessons</span>
+                <strong>{priceLabel(course)}</strong>
               </div>
-              <div className="site-course-content">
-                <p>{course.instructor || 'Academy instructor'}</p>
-                <h3>{course.title}</h3>
-                <span>{course.description}</span>
-                <div className="site-course-meta">
-                  <span>{course.lessons || 0} lessons</span>
-                  <strong>{priceLabel(course)}</strong>
-                </div>
-              </div>
-            </Link>
-          );
-        })}
+            </div>
+          </Link>
+        ))}
       </div>
     </section>
   );
 };
 
-const BenefitsSection = ({ content }) => (
-  <section className="site-section site-benefits">
-    <div className="site-benefit-intro">
-      <p className="site-eyebrow">Built around your growth</p>
-      <h2>{content.benefitsTitle}</h2>
-      <p>
-        Learn at your pace with a clear path, practical content, and support that keeps you
-        moving.
-      </p>
-    </div>
-    <div className="site-benefit-grid">
-      {[
-        ['01', 'Learn by doing', 'Move beyond theory with practical lessons and focused activities.'],
-        ['02', 'Expert guidance', 'Learn from instructors who know how to make complex ideas useful.'],
-        ['03', 'Flexible access', 'Keep progressing wherever you are, on the schedule that fits you.'],
-        ['04', 'Visible progress', 'Follow a structured path and see how far your skills have come.']
-      ].map(([number, title, description]) => (
-        <article key={number}>
-          <span>{number}</span>
-          <h3>{title}</h3>
-          <p>{description}</p>
-        </article>
-      ))}
-    </div>
-  </section>
-);
+const BenefitsSection = ({ content }) => {
+  const benefits = content.benefits || [];
 
-const InstructorsSection = ({ catalog }) => {
-  const instructors =
-    catalog.instructors.length > 0
-      ? catalog.instructors
-      : [
-          { id: 'teacher-1', name: 'Maya Hassan', description: 'Learning strategist' },
-          { id: 'teacher-2', name: 'Omar Khalil', description: 'Industry practitioner' },
-          { id: 'teacher-3', name: 'Nour Adel', description: 'Course instructor' }
-        ];
+  if (benefits.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="site-section site-benefits">
+      <div className="site-benefit-intro">
+        {content.benefitsEyebrow ? <p className="site-eyebrow">{content.benefitsEyebrow}</p> : null}
+        <h2>{content.benefitsTitle}</h2>
+        {content.benefitsDescription ? <p>{content.benefitsDescription}</p> : null}
+      </div>
+      <div className="site-benefit-grid">
+        {benefits.map((benefit, index) => (
+          <article key={`${benefit.title}-${index}`}>
+            <span>{String(index + 1).padStart(2, '0')}</span>
+            <h3>{benefit.title}</h3>
+            {benefit.description ? <p>{benefit.description}</p> : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+const InstructorsSection = ({ catalog, content }) => {
+  if (catalog.instructors.length === 0) {
+    return null;
+  }
 
   return (
     <section id="instructors" className="site-section">
-      <SectionHeading eyebrow="Learn from experience" title="Meet your instructors" />
+      <SectionHeading eyebrow={content.instructorsEyebrow} title={content.instructorsTitle} />
       <div className="site-instructor-grid">
-        {instructors.map((instructor, index) => (
+        {catalog.instructors.map((instructor, index) => (
           <article key={instructor.id}>
             <div className="site-instructor-photo">
               {instructor.photo ? (
@@ -247,7 +215,7 @@ const InstructorsSection = ({ catalog }) => {
               )}
             </div>
             <h3>{instructor.name}</h3>
-            <p>{instructor.description || 'Expert instructor and learning guide.'}</p>
+            {instructor.description ? <p>{instructor.description}</p> : null}
           </article>
         ))}
       </div>
@@ -255,32 +223,36 @@ const InstructorsSection = ({ catalog }) => {
   );
 };
 
-const TestimonialsSection = ({ content }) => (
-  <section className="site-section">
-    <SectionHeading eyebrow="Learner stories" title={content.testimonialsTitle} />
-    <div className="site-testimonial-grid">
-      {[
-        ['“The lessons were clear, practical, and immediately useful.”', 'Salma A.', 'Learner'],
-        ['“I finally found a learning rhythm that worked with my schedule.”', 'Karim M.', 'Learner'],
-        ['“A thoughtful experience from the first lesson to the last.”', 'Dina R.', 'Learner']
-      ].map(([quote, name, role]) => (
-        <figure key={name}>
-          <div className="site-stars">★★★★★</div>
-          <blockquote>{quote}</blockquote>
-          <figcaption>
-            <strong>{name}</strong>
-            <span>{role}</span>
-          </figcaption>
-        </figure>
-      ))}
-    </div>
-  </section>
-);
+const TestimonialsSection = ({ content }) => {
+  const testimonials = content.testimonials || [];
+
+  if (testimonials.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="site-section">
+      <SectionHeading eyebrow={content.testimonialsEyebrow} title={content.testimonialsTitle} />
+      <div className="site-testimonial-grid">
+        {testimonials.map((testimonial, index) => (
+          <figure key={`${testimonial.author}-${index}`}>
+            <div className="site-stars">★★★★★</div>
+            <blockquote>{testimonial.quote}</blockquote>
+            <figcaption>
+              {testimonial.author ? <strong>{testimonial.author}</strong> : null}
+              {testimonial.role ? <span>{testimonial.role}</span> : null}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+};
 
 const CtaSection = ({ content }) => (
   <section className="site-section site-final-cta">
     <div>
-      <p className="site-eyebrow">Your next chapter</p>
+      {content.ctaEyebrow ? <p className="site-eyebrow">{content.ctaEyebrow}</p> : null}
       <h2>{content.ctaTitle}</h2>
       <p>{content.ctaDescription}</p>
     </div>
@@ -313,7 +285,7 @@ const sectionComponents = {
 const Storefront = ({ lms }) => {
   const website = lms.metaData.website;
   const { theme, content, sections, layout } = website;
-  const catalog = lms.catalog || { categories: [], courses: [], instructors: [] };
+  const catalog = lms.catalog || { categories: [], courses: [], instructors: [], bundles: [] };
   const mode = theme.backgroundMode === 'auto' ? 'auto' : theme.backgroundMode;
   const commerceEnabled = lms.commerceEnabled !== false;
   const currency = lms.currency || 'USD';
@@ -359,12 +331,6 @@ const Storefront = ({ lms }) => {
               {content.secondaryCtaLabel}
             </a>
           </div>
-          <div className="site-hero-proof">
-            <span className="site-avatar-stack">
-              <i>SA</i><i>KM</i><i>NR</i>
-            </span>
-            <span><strong>4.9/5</strong> from our learning community</span>
-          </div>
         </div>
         <div className="site-hero-visual">
           <div className="site-hero-orbit site-orbit-one" />
@@ -372,22 +338,13 @@ const Storefront = ({ lms }) => {
           <div className="site-hero-image">
             {content.heroImage ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={assetUrl(content.heroImage)} alt="Learning at this academy" />
+              <img src={assetUrl(content.heroImage)} alt={`Learning at ${lms.name}`} />
             ) : (
               <div className="site-hero-placeholder">
-                <span>LEARN</span>
-                <strong>Skills that move with you.</strong>
+                {content.heroEyebrow ? <span>{content.heroEyebrow}</span> : null}
+                <strong>{lms.name}</strong>
               </div>
             )}
-          </div>
-          <div className="site-floating-card site-progress-card">
-            <span>Weekly progress</span>
-            <strong>82%</strong>
-            <i><b /></i>
-          </div>
-          <div className="site-floating-card site-student-card">
-            <span>Active learners</span>
-            <strong>1,240+</strong>
           </div>
         </div>
       </section>
@@ -410,7 +367,7 @@ const Storefront = ({ lms }) => {
       <footer className="site-footer">
         <div>
           <Logo lms={lms} compact />
-          <p>Learning that feels clear, useful, and built around your progress.</p>
+          {content.footerTagline ? <p>{content.footerTagline}</p> : null}
         </div>
         <div>
           <strong>Explore</strong>

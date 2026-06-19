@@ -21,7 +21,7 @@ body {
   margin: 0;
   background: #f8fafc;
   color: #111827;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--site-body-font, Inter, ui-sans-serif, system-ui, sans-serif);
 }
 
 a {
@@ -416,39 +416,6 @@ a {
   margin-top: 2rem;
 }
 
-.site-hero-proof {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  margin-top: 2rem;
-  color: var(--site-text-muted);
-  font-size: 0.78rem;
-}
-
-.site-hero-proof strong {
-  color: var(--site-text);
-}
-
-.site-avatar-stack {
-  display: flex;
-}
-
-.site-avatar-stack i {
-  display: flex;
-  width: 2rem;
-  height: 2rem;
-  align-items: center;
-  justify-content: center;
-  margin-left: -0.35rem;
-  border: 2px solid var(--site-page);
-  border-radius: 999px;
-  background: var(--site-primary-soft);
-  color: var(--site-primary);
-  font-size: 0.55rem;
-  font-style: normal;
-  font-weight: 900;
-}
-
 .site-hero-visual {
   position: relative;
   min-height: 32rem;
@@ -510,58 +477,6 @@ a {
 
 .site-orbit-two {
   inset: 4rem -2rem 3rem 4rem;
-}
-
-.site-floating-card {
-  position: absolute;
-  z-index: 2;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--site-border);
-  border-radius: calc(var(--site-card-radius) * 0.7);
-  background: color-mix(in srgb, var(--site-surface) 88%, transparent);
-  box-shadow: var(--site-card-shadow);
-  backdrop-filter: blur(14px);
-}
-
-.site-floating-card span {
-  display: block;
-  color: var(--site-text-muted);
-  font-size: 0.68rem;
-}
-
-.site-floating-card strong {
-  display: block;
-  margin-top: 0.25rem;
-  font-family: var(--site-heading-font);
-  font-size: 1.3rem;
-}
-
-.site-progress-card {
-  bottom: 0;
-  left: 0;
-  width: 10rem;
-}
-
-.site-progress-card i {
-  display: block;
-  height: 0.35rem;
-  margin-top: 0.65rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--site-surface-muted);
-}
-
-.site-progress-card b {
-  display: block;
-  width: 82%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--site-primary);
-}
-
-.site-student-card {
-  top: 0.3rem;
-  right: -0.5rem;
 }
 
 .site-section {

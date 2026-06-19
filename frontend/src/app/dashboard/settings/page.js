@@ -111,6 +111,74 @@ const TextControl = ({ label, value, onChange, multiline = false, placeholder = 
   );
 };
 
+// Repeatable rows for list-style content (benefits, testimonials). Each row is
+// a flat object of string fields; the admin can add, edit, reorder and remove.
+const ListEditor = ({ title, description, rows, fields, emptyRow, onChange, addLabel, maxItems }) => {
+  const safeRows = Array.isArray(rows) ? rows : [];
+
+  const updateRow = (index, key, value) =>
+    onChange(safeRows.map((row, rowIndex) => (rowIndex === index ? { ...row, [key]: value } : row)));
+  const removeRow = (index) => onChange(safeRows.filter((_, rowIndex) => rowIndex !== index));
+  const moveRow = (index, direction) => {
+    const nextIndex = index + direction;
+
+    if (nextIndex < 0 || nextIndex >= safeRows.length) {
+      return;
+    }
+
+    const next = [...safeRows];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    onChange(next);
+  };
+  const addRow = () => onChange([...safeRows, { ...emptyRow }]);
+
+  return (
+    <section className="glass-panel rounded-2xl p-6">
+      <h2 className="font-display text-xl font-bold text-white">{title}</h2>
+      {description ? <p className="mt-1 text-sm text-gray-400">{description}</p> : null}
+      <div className="mt-5 space-y-4">
+        {safeRows.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-brand-blue-lighter/70 px-4 py-6 text-center text-sm text-gray-500">
+            None yet — this section stays hidden on your website until you add at least one.
+          </p>
+        ) : null}
+        {safeRows.map((row, index) => (
+          <div key={index} className="rounded-xl border border-brand-blue-lighter/70 bg-brand-blue/40 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">#{index + 1}</span>
+              <div className="flex gap-2">
+                <button type="button" disabled={index === 0} onClick={() => moveRow(index, -1)} className="rounded border border-brand-blue-lighter px-2 py-1 text-xs text-gray-300 disabled:opacity-30">↑</button>
+                <button type="button" disabled={index === safeRows.length - 1} onClick={() => moveRow(index, 1)} className="rounded border border-brand-blue-lighter px-2 py-1 text-xs text-gray-300 disabled:opacity-30">↓</button>
+                <button type="button" onClick={() => removeRow(index)} className="rounded border border-red-500/40 px-2 py-1 text-xs text-red-300 hover:bg-red-500/10">Remove</button>
+              </div>
+            </div>
+            <div className="grid gap-3">
+              {fields.map((field) => (
+                <TextControl
+                  key={field.key}
+                  label={field.label}
+                  value={row[field.key] || ''}
+                  multiline={field.multiline}
+                  placeholder={field.placeholder}
+                  onChange={(value) => updateRow(index, field.key, value)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={addRow}
+        disabled={safeRows.length >= maxItems}
+        className="btn-secondary mt-4 px-4 py-2 text-sm disabled:opacity-40"
+      >
+        {safeRows.length >= maxItems ? `Limit reached (${maxItems})` : addLabel}
+      </button>
+    </section>
+  );
+};
+
 const Preview = ({ lmsName, logo, website }) => {
   const { theme, content, layout } = website;
   const dark = theme.backgroundMode === 'dark';
@@ -444,12 +512,70 @@ export default function WebsiteSettingsPage() {
               <div className="sm:col-span-2">
                 <TextControl label="Hero image URL" value={form.website.content.heroImage} onChange={(value) => updateContent('heroImage', value)} placeholder="https://…" />
               </div>
-              <TextControl label="Benefits heading" value={form.website.content.benefitsTitle} onChange={(value) => updateContent('benefitsTitle', value)} />
-              <TextControl label="Testimonials heading" value={form.website.content.testimonialsTitle} onChange={(value) => updateContent('testimonialsTitle', value)} />
+              <TextControl label="Categories eyebrow" value={form.website.content.categoriesEyebrow} onChange={(value) => updateContent('categoriesEyebrow', value)} />
+              <TextControl label="Categories heading" value={form.website.content.categoriesTitle} onChange={(value) => updateContent('categoriesTitle', value)} />
+              <TextControl label="Courses eyebrow" value={form.website.content.coursesEyebrow} onChange={(value) => updateContent('coursesEyebrow', value)} />
+              <TextControl label="Courses heading" value={form.website.content.coursesTitle} onChange={(value) => updateContent('coursesTitle', value)} />
+              <TextControl label="Instructors eyebrow" value={form.website.content.instructorsEyebrow} onChange={(value) => updateContent('instructorsEyebrow', value)} />
+              <TextControl label="Instructors heading" value={form.website.content.instructorsTitle} onChange={(value) => updateContent('instructorsTitle', value)} />
+              <TextControl label="Final CTA eyebrow" value={form.website.content.ctaEyebrow} onChange={(value) => updateContent('ctaEyebrow', value)} />
               <TextControl label="Final CTA heading" value={form.website.content.ctaTitle} onChange={(value) => updateContent('ctaTitle', value)} />
-              <TextControl label="Final CTA description" value={form.website.content.ctaDescription} onChange={(value) => updateContent('ctaDescription', value)} />
+              <div className="sm:col-span-2">
+                <TextControl multiline label="Final CTA description" value={form.website.content.ctaDescription} onChange={(value) => updateContent('ctaDescription', value)} />
+              </div>
+              <div className="sm:col-span-2">
+                <TextControl label="Footer tagline" value={form.website.content.footerTagline} onChange={(value) => updateContent('footerTagline', value)} />
+              </div>
             </div>
           </section>
+
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Benefits section</h2>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <TextControl label="Eyebrow" value={form.website.content.benefitsEyebrow} onChange={(value) => updateContent('benefitsEyebrow', value)} />
+              <TextControl label="Heading" value={form.website.content.benefitsTitle} onChange={(value) => updateContent('benefitsTitle', value)} />
+              <div className="sm:col-span-2">
+                <TextControl multiline label="Intro" value={form.website.content.benefitsDescription} onChange={(value) => updateContent('benefitsDescription', value)} />
+              </div>
+            </div>
+          </section>
+
+          <ListEditor
+            title="Benefit cards"
+            description="The reasons learners should choose your academy. Leave empty to hide the benefits grid."
+            rows={form.website.content.benefits}
+            maxItems={8}
+            addLabel="Add benefit"
+            emptyRow={{ title: '', description: '' }}
+            fields={[
+              { key: 'title', label: 'Title' },
+              { key: 'description', label: 'Description', multiline: true }
+            ]}
+            onChange={(rows) => updateContent('benefits', rows)}
+          />
+
+          <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Testimonials section</h2>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <TextControl label="Eyebrow" value={form.website.content.testimonialsEyebrow} onChange={(value) => updateContent('testimonialsEyebrow', value)} />
+              <TextControl label="Heading" value={form.website.content.testimonialsTitle} onChange={(value) => updateContent('testimonialsTitle', value)} />
+            </div>
+          </section>
+
+          <ListEditor
+            title="Testimonials"
+            description="Real quotes from your learners. Leave empty to hide the testimonials section — never use placeholder reviews."
+            rows={form.website.content.testimonials}
+            maxItems={12}
+            addLabel="Add testimonial"
+            emptyRow={{ quote: '', author: '', role: '' }}
+            fields={[
+              { key: 'quote', label: 'Quote', multiline: true },
+              { key: 'author', label: 'Author name' },
+              { key: 'role', label: 'Role / title', placeholder: 'e.g. Learner, Marketing Lead' }
+            ]}
+            onChange={(rows) => updateContent('testimonials', rows)}
+          />
 
           <section className="glass-panel rounded-2xl p-6">
             <h2 className="font-display text-xl font-bold text-white">Landing sections</h2>
