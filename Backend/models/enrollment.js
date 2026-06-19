@@ -54,6 +54,14 @@ const findEnrollmentsByPlan = async (lmsId, studentId, monetizationPlanId) => {
   });
 };
 
+// Enrollments whose Expires_At falls within [from, to] — used by the access-expiry
+// notification job (Feature 9) to find expiring-soon and just-expired enrollments.
+const findEnrollmentsByExpiryRange = async (from, to) => {
+  return Enrollment.find({
+    Expires_At: { $ne: null, $gte: from, $lte: to }
+  });
+};
+
 // Count enrollments granted directly by a specific asset (e.g. a Course) —
 // used by the course delete-guard (Decision 19) to detect history.
 const countEnrollmentsByAsset = async (lmsId, assetType, assetId) => {
@@ -85,6 +93,7 @@ module.exports = {
   updateEnrollmentExpiresAt,
   deleteEnrollmentsByStudent,
   findEnrollmentsByPlan,
+  findEnrollmentsByExpiryRange,
   countEnrollmentsByAsset,
   expireEnrollment,
   deactivateEnrollmentsByStudent

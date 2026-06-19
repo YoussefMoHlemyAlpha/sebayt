@@ -8,6 +8,8 @@ import {
   isSessionValid,
   getMyLms,
   getNotifications,
+  markAllNotificationsRead,
+  dismissNotification,
   readCurrentLmsId,
   saveCurrentLmsId,
   clearCurrentLmsId
@@ -94,6 +96,16 @@ export function DashboardProvider({ children }) {
     await loadData();
   }, [loadData]);
 
+  const markAllRead = useCallback(async () => {
+    await markAllNotificationsRead();
+    await loadData();
+  }, [loadData]);
+
+  const dismiss = useCallback(async (notificationId) => {
+    await dismissNotification(notificationId);
+    await loadData();
+  }, [loadData]);
+
   const logout = useCallback(() => {
     clearSession();
     clearCurrentLmsId();
@@ -123,6 +135,8 @@ export function DashboardProvider({ children }) {
     notifications,
     unreadCount,
     refresh,
+    markAllRead,
+    dismiss,
     logout,
     loading,
     error

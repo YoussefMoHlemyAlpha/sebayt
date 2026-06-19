@@ -30,6 +30,16 @@
 }]
 }
 Listing 1: LMS Schema
+
+[EVOLUTION — Feature 11, Decisions 47–49] `LMS_Domain` (single string) was replaced by:
+  "subdomain": "String" (unique, permanent canonical label),
+  "customDomains": [{ "domain": "String", "status": "pending|verified|failed",
+                      "verificationToken": "String", "verificationMethod": "TXT|CNAME",
+                      "addedAt": "Date", "verifiedAt": "Date", "lastCheckedAt": "Date" }],
+  "previousSubdomains": [{ "subdomain": "String", "releasedAt": "Date", "expiresAt": "Date" }]
+Tenant resolution matches the subdomain, a verified customDomain, or an in-grace
+previousSubdomain. SSL/Caddy provisioning remains deferred.
+
 8.2.1 Field Validation Schemas
 The following JSON schemas define the available validation rules for each registration
 field type. These are used within the regestiration_settings.validation object.

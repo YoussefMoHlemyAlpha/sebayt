@@ -23,7 +23,7 @@ function Checkout({ tenant, token }) {
   const { cart, refresh } = useCart();
   const [coupon, setCoupon] = useState('');
   const [gateways, setGateways] = useState([]);
-  const [gatewayType, setGatewayType] = useState('');
+  const [gatewayId, setGatewayId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [diff, setDiff] = useState(null);
@@ -39,7 +39,7 @@ function Checkout({ tenant, token }) {
       .then((d) => {
         if (!active) return;
         setGateways(d.gateways || []);
-        if (d.gateways && d.gateways[0]) setGatewayType(d.gateways[0].gatewayType);
+        if (d.gateways && d.gateways[0]) setGatewayId(d.gateways[0].id);
       })
       .catch((e) => active && setError(e.message));
     return () => {
@@ -54,7 +54,7 @@ function Checkout({ tenant, token }) {
   const pay = async () => {
     setError('');
     setDiff(null);
-    if (!gatewayType) {
+    if (!gatewayId) {
       setError('No payment method is available for this academy.');
       return;
     }
@@ -62,7 +62,7 @@ function Checkout({ tenant, token }) {
     try {
       const payload = {
         items: items.map((i) => ({ monetizationPlanId: i.monetizationPlanId, price: i.price })),
-        gatewayType,
+        gatewayId,
         couponName: coupon.trim() || null
       };
       const result = await initiateCheckout(tenant, token, payload);
@@ -127,14 +127,20 @@ function Checkout({ tenant, token }) {
               <p className="site-buybox-note">No payment method is configured for this academy.</p>
             ) : (
               gateways.map((g) => (
-                <label key={g.gatewayType} className={`site-plan-option ${g.gatewayType === gatewayType ? 'is-selected' : ''}`}>
+                <label key={g.id} className={`site-plan-option ${g.id === gatewayId ? 'is-selected' : ''}`}>
                   <input
                     type="radio"
                     name="gateway"
-                    checked={g.gatewayType === gatewayType}
-                    onChange={() => setGatewayType(g.gatewayType)}
+                    checked={g.id === gatewayId}
+                    onChange={() => setGatewayId(g.id)}
                   />
-                  <span className="site-plan-option-main"><strong>{g.gatewayType}</strong></span>
+                  <span className="site-plan-option-main site-gateway-option-main">
+                    {g.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className="site-gateway-logo" src={g.logo} alt="" />
+                    ) : null}
+                    <strong>{g.name || g.gatewayType}</strong>
+                  </span>
                 </label>
               ))
             )}

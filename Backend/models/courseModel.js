@@ -97,6 +97,12 @@ const deleteCourse = async (lmsId, courseId) => {
   return Course.findOneAndDelete({ _id: courseId, LMS_ID: lmsId });
 };
 
+// Courses with at least one section referencing the given resource (media or
+// quiz) — used by the media delete reference-guard (Decision 46).
+const findCoursesReferencingResource = async (lmsId, resourceId) => {
+  return Course.find({ LMS_ID: lmsId, 'Sections.Resource_ID': resourceId });
+};
+
 module.exports = {
   Course,
   createCourse,
@@ -104,6 +110,7 @@ module.exports = {
   findPublishedCoursesByLMS,
   findCourseById,
   findCoursesByIds,
+  findCoursesReferencingResource,
   updateCourse,
   deleteCourse
 };

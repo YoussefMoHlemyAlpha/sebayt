@@ -16,6 +16,7 @@ const { findQuizById } = require('../models/quizModel');
 const { findStudentById } = require('../models/student');
 const { requirePermission } = require('./accessService');
 const { recomputeSectionFromSubmissions, computeSubmissionScore } = require('./learningService');
+const { tryNotifyStudent } = require('./notificationService');
 
 const assertValidObjectId = (value, label) => {
   if (!value || !mongoose.Types.ObjectId.isValid(value)) {
@@ -154,6 +155,10 @@ const overrideEssayGrade = async (adminId, lmsId, submissionId, questionId, payl
     throw createError(400, `Score must be between 0 and ${maxPoints}`);
   }
 
+  // A still-pending essay being graded for the first time is a "score ready"
+  // nudge; re-grading an already-graded answer is an "override" (Decision 42).
+  const wasPending = answer.pending === true;
+
   answer.overriddenScore = score;
   answer.gradedBy = 'admin';
   answer.gradedAt = new Date();
@@ -174,6 +179,22 @@ const overrideEssayGrade = async (adminId, lmsId, submissionId, questionId, payl
     submission.course_id,
     submission.section_id
   );
+
+  // Notify the student their essay was graded / score changed (Decision 42).
+  await tryNotifyStudent({
+    recipientStudentId: submission.StudentId,
+    lmsId,
+    type: wasPending ? 'essay_graded' : 'score_overridden',
+    title: wasPending ? 'Your essay was graded' : 'Your score was updated',
+    message: wasPending
+      ? 'An instructor graded your essay answer — your quiz score is now ready.'
+      : 'An instructor updated the score on one of your quiz answers.',
+    data: {
+      submissionId: String(submission._id),
+      courseId: submission.course_id ? String(submission.course_id) : null,
+      link: submission.course_id ? `/learn/${submission.course_id}` : '/learn'
+    }
+  });
 
   return getSubmission(adminId, lmsId, submissionId);
 };

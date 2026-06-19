@@ -69,6 +69,42 @@ const getAdapter = async (lmsId, gatewayType) => {
 };
 
 /**
+ * Build an adapter directly from a resolved ClientPaymentGateway document
+ * (Decision 40 — the caller has already joined by _id, so no name re-lookup).
+ * The adapter class is still keyed by the catalog name (GatewayType), which is
+ * the denormalized PaymentGateway.Name stored on the client gateway.
+ * @param {object} clientGateway - a ClientPaymentGateway doc (must be active).
+ * @returns {Promise<BaseAdapter>}
+ */
+const getAdapterForClientGateway = async (clientGateway) => {
+  if (isSandboxMode()) {
+    return new MockAdapter({ sandbox: true });
+  }
+
+  if (!clientGateway) {
+    throw createError(400, 'No payment gateway selected');
+  }
+
+  if (!clientGateway.isActive) {
+    throw createError(400, 'The selected payment gateway is not active');
+  }
+
+  let credentials;
+  try {
+    credentials = decrypt(clientGateway.credentials);
+  } catch (error) {
+    throw createError(500, 'Failed to decrypt gateway credentials');
+  }
+
+  const AdapterClass = ADAPTER_REGISTRY[clientGateway.GatewayType];
+  if (!AdapterClass) {
+    throw createError(400, `No adapter implementation found for gateway "${clientGateway.GatewayType}"`);
+  }
+
+  return new AdapterClass(credentials);
+};
+
+/**
  * Validate credentials for a gateway type. Uses the correct adapter's
  * validateCredentials method, or falls back to a non-empty check.
  */
@@ -91,6 +127,7 @@ const validateCredentials = async (gatewayType, credentials) => {
 
 module.exports = {
   getAdapter,
+  getAdapterForClientGateway,
   validateCredentials,
   isSandboxMode,
   ADAPTER_REGISTRY

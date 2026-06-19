@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import Link from 'next/link';
-import { parseTenant } from '@/lib/tenant';
+import { parseTenant, buildCanonicalHost } from '@/lib/tenant';
 import { getLmsProfile } from '@/lib/api';
 import { assetUrl, getThemeStyle } from '@/lib/theme';
 import { formatPrice } from '@/lib/format';
@@ -441,6 +442,20 @@ const StatusPage = ({ eyebrow, title, children }) => (
 
 export default async function Home() {
   const result = await loadStorefront();
+
+  // Decision 48 — an old (in-grace) subdomain resolved this tenant; send the
+  // visitor to the canonical subdomain so links/SEO converge on the live URL.
+  if (
+    result.state === 'ok' &&
+    result.type === 'subdomain' &&
+    result.lms?.resolvedVia === 'previous' &&
+    result.lms?.canonicalSubdomain
+  ) {
+    const target = buildCanonicalHost(result.host, result.lms.canonicalSubdomain);
+    if (target !== result.host) {
+      redirect(`http://${target}/`);
+    }
+  }
 
   if (result.state === 'root') {
     return (

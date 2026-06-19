@@ -11,6 +11,8 @@ const studentTransactionSchema = new Schema(
     amountSpent: Number,
     Currency: String,
     GatewayType: String,
+    // Stable reference to the gateway used (Decision 40); GatewayType kept for display.
+    PaymentGateway_ID: ObjectId,
     GatewayTransactionID: String,
     DateandTime: Date,
     Coupon_ID: ObjectId,

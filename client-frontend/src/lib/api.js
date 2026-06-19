@@ -157,6 +157,17 @@ export const getCourseForLearning = (tenant, token, courseId) =>
     headers: authHeaders(token)
   });
 
+// Decision 44 — refresh a section's signed content URL (e.g. when a long video's
+// URL expires mid-playback). Returns { url, fileType, expiresAt }.
+export const getSectionContentUrl = (tenant, token, courseId, sectionId) =>
+  request(
+    tenantPath(
+      tenant,
+      `/courses/${encodeURIComponent(courseId)}/sections/${encodeURIComponent(sectionId)}/content-url`
+    ),
+    { headers: authHeaders(token) }
+  );
+
 export const updateSectionProgress = (tenant, token, courseId, sectionId, payload) =>
   request(
     tenantPath(
@@ -319,5 +330,31 @@ export const requestExtension = (tenant, token, enrollmentId, message) =>
 
 export const getMyExtensionRequests = (tenant, token) =>
   request(tenantPath(tenant, '/me/extension-requests'), { headers: authHeaders(token) });
+
+// ── Notification center (Feature 9 — Decisions 41–43) ──
+
+export const getStudentNotifications = (tenant, token) =>
+  request(tenantPath(tenant, '/me/notifications'), { headers: authHeaders(token) });
+
+export const getStudentNotificationUnreadCount = (tenant, token) =>
+  request(tenantPath(tenant, '/me/notifications/unread-count'), { headers: authHeaders(token) });
+
+export const markStudentNotificationRead = (tenant, token, notificationId) =>
+  request(tenantPath(tenant, `/me/notifications/${encodeURIComponent(notificationId)}/read`), {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
+
+export const markAllStudentNotificationsRead = (tenant, token) =>
+  request(tenantPath(tenant, '/me/notifications/read-all'), {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
+
+export const dismissStudentNotification = (tenant, token, notificationId) =>
+  request(tenantPath(tenant, `/me/notifications/${encodeURIComponent(notificationId)}`), {
+    method: 'DELETE',
+    headers: authHeaders(token)
+  });
 
 export { API_BASE_URL, request };

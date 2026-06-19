@@ -6,6 +6,7 @@ import { canManagePermission, inputClassName } from '@/components/dashboard/form
 import {
   deleteMediaFile,
   getMediaFiles,
+  getMediaPreviewUrl,
   getUploadUrl,
   uploadMediaFile
 } from '@/lib/api';
@@ -36,6 +37,7 @@ export default function MediaPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
+  const [viewingId, setViewingId] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [file, setFile] = useState(null);
@@ -97,6 +99,22 @@ export default function MediaPage() {
     }
   };
 
+  // Protected media is served only via a short-lived signed URL (Decision 44):
+  // fetch one on demand, then open it.
+  const handleView = async (item) => {
+    setViewingId(item.id);
+    setError('');
+
+    try {
+      const data = await getMediaPreviewUrl(lmsId, item.id);
+      window.open(getUploadUrl(data.url), '_blank', 'noopener,noreferrer');
+    } catch (viewError) {
+      setError(viewError.message || 'Could not open the file');
+    } finally {
+      setViewingId(null);
+    }
+  };
+
   const handleDelete = async (item) => {
     if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) {
       return;
@@ -109,7 +127,14 @@ export default function MediaPage() {
       await deleteMediaFile(lmsId, item.id);
       await loadItems();
     } catch (deleteError) {
-      setError(deleteError.message || 'Failed to delete media file');
+      // Decision 46 — deletion is blocked while a course section references it;
+      // surface where it is used so the admin can reassign/remove first.
+      if (deleteError.usage && deleteError.usage.length) {
+        const courses = deleteError.usage.map((u) => u.courseTitle).join(', ');
+        setError(`${deleteError.message} Used in: ${courses}.`);
+      } else {
+        setError(deleteError.message || 'Failed to delete media file');
+      }
     } finally {
       setDeletingId(null);
     }
@@ -188,14 +213,14 @@ export default function MediaPage() {
                     <td className="px-5 py-4 text-gray-300">{formatDate(item.uploadedAt)}</td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
-                        <a
-                          href={getUploadUrl(item.fileUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg border border-brand-blue-lighter px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-brand-gold/50 hover:text-white"
+                        <button
+                          type="button"
+                          disabled={viewingId === item.id}
+                          onClick={() => handleView(item)}
+                          className="rounded-lg border border-brand-blue-lighter px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-brand-gold/50 hover:text-white disabled:opacity-60"
                         >
-                          View
-                        </a>
+                          {viewingId === item.id ? 'Opening…' : 'View'}
+                        </button>
                         <button
                           type="button"
                           disabled={deletingId === item.id}

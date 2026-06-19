@@ -67,7 +67,7 @@ const setup = async () => {
   await LmsConfiguration.create({
     _id: lmsId,
     LMS_ID: lmsId,
-    LMS_Domain: TEST_DOMAIN,
+    subdomain: TEST_DOMAIN,
     LMS_Name: 'Test Academy',
     Currency: 'USD',
     regestiration_settings: [

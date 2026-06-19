@@ -12,6 +12,7 @@ const mongoose = require('mongoose');
 const { findCourseById } = require('../models/courseModel');
 const { findMediaFileById } = require('../models/mediaFileModel');
 const { findQuizById } = require('../models/quizModel');
+const { signContentUrl } = require('../utils/signedContentUrl');
 const {
   getOrCreateProgress,
   findProgress,
@@ -156,7 +157,10 @@ const resolveSectionResource = async (lmsId, section) => {
     };
   }
 
-  // Video / Content → media file
+  // Video / Content → media file. Decision 44: never hand out the raw file path;
+  // mint a short-lived signed delivery URL. This runs only after the caller's
+  // access gate (resource is null when the course is locked/expired), so the
+  // signature is access-checked.
   const media = await findMediaFileById(lmsId, section.Resource_ID);
   if (!media) {
     return null;
@@ -164,9 +168,39 @@ const resolveSectionResource = async (lmsId, section) => {
   return {
     kind: section.Section_Type,
     title: media.Title,
-    url: media.File_URL,
+    url: signContentUrl('media', media._id).url,
     fileType: media.File_Type
   };
+};
+
+// Decision 44 — mid-playback refresh. Re-checks course access, then mints a
+// fresh signed delivery URL for a single Video/Content section. Used when a
+// player's signed URL expires during a long video.
+const getSectionContentUrl = async (lmsId, studentId, courseId, sectionId) => {
+  assertValidObjectId(courseId, 'Course id');
+
+  const { allowed } = await canAccessCourse(lmsId, studentId, courseId);
+  if (!allowed) {
+    throw createError(403, 'You do not have access to this course');
+  }
+
+  const course = await findCourseById(lmsId, courseId);
+  if (!course) {
+    throw createError(404, 'Course was not found');
+  }
+
+  const section = (course.Sections || []).find((s) => String(s._id) === String(sectionId));
+  if (!section || !section.Resource_ID || section.Section_Type === 'Quiz') {
+    throw createError(404, 'Section content was not found');
+  }
+
+  const media = await findMediaFileById(lmsId, section.Resource_ID);
+  if (!media) {
+    throw createError(404, 'Section content was not found');
+  }
+
+  const signed = signContentUrl('media', media._id);
+  return { url: signed.url, fileType: media.File_Type, expiresAt: signed.expiresAt };
 };
 
 // ── Attempts & counting score (Decisions 22 / 24) ──
@@ -513,6 +547,7 @@ module.exports = {
   // public
   listMyCourses,
   getCourseForLearning,
+  getSectionContentUrl,
   updateSectionProgress
 };
 

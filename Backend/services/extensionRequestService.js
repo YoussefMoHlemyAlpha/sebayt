@@ -14,8 +14,7 @@ const { findStudentById } = require('../models/student');
 const { findCourseById } = require('../models/courseModel');
 const { findBundleById } = require('../models/bundle');
 const { findCategoryById } = require('../models/category');
-const { findAdminsByLms } = require('../models/admin');
-const { notify } = require('./notificationService');
+const { notifyAdmins, tryNotifyStudent } = require('./notificationService');
 
 /**
  * FR-16 / Decision 14 — Extension Requests.
@@ -146,31 +145,23 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
 
   // Notify admins (best-effort — never block the request on a notification failure).
   try {
-    const [student, admins] = await Promise.all([
-      findStudentById(studentId),
-      findAdminsByLms(lmsId)
-    ]);
+    const student = await findStudentById(studentId);
     const assetName = await resolveAssetName(lmsId, enrollment.asset_type, enrollment.asset_id);
     const studentName = (student && student.name) || 'A student';
-    await Promise.all(
-      admins.map((admin) =>
-        notify({
-          recipientAdminId: admin._id,
-          lmsId,
-          type: 'extension_request',
-          title: 'Extension request',
-          message: `${studentName} requested an extension for ${assetName}.`,
-          data: {
-            requestId: String(request._id),
-            studentId: String(studentId),
-            enrollmentId: String(enrollmentId),
-            assetType: enrollment.asset_type,
-            assetId: enrollment.asset_id ? String(enrollment.asset_id) : null,
-            expiresAt: enrollment.Expires_At
-          }
-        })
-      )
-    );
+    await notifyAdmins(lmsId, {
+      type: 'extension_request',
+      title: 'Extension request',
+      message: `${studentName} requested an extension for ${assetName}.`,
+      data: {
+        requestId: String(request._id),
+        studentId: String(studentId),
+        enrollmentId: String(enrollmentId),
+        assetType: enrollment.asset_type,
+        assetId: enrollment.asset_id ? String(enrollment.asset_id) : null,
+        expiresAt: enrollment.Expires_At,
+        link: '/dashboard/enrollments'
+      }
+    });
   } catch {
     // non-critical
   }
@@ -232,6 +223,22 @@ const reviewExtensionRequest = async (adminId, lmsId, data) => {
       adminResponseNote
     });
 
+    // Notify the student of the decision (Decision 42 — "Extension approved/denied → Student").
+    await tryNotifyStudent({
+      recipientStudentId: request.Student_ID,
+      lmsId,
+      type: 'extension_reviewed',
+      title: 'Extension approved',
+      message: `Your extension request was approved. New access ends ${new Date(newExpiresAt).toLocaleDateString()}.`,
+      data: {
+        requestId: String(request._id),
+        enrollmentId: String(request.Enrollment_ID),
+        status: 'APPROVED',
+        newExpiresAt: new Date(newExpiresAt),
+        link: '/learn'
+      }
+    });
+
     return serializeRequest(updated);
   }
 
@@ -239,6 +246,22 @@ const reviewExtensionRequest = async (adminId, lmsId, data) => {
   const updated = await updateExtensionRequestStatus(requestId, {
     status: 'DISAPPROVED',
     adminResponseNote
+  });
+
+  await tryNotifyStudent({
+    recipientStudentId: request.Student_ID,
+    lmsId,
+    type: 'extension_reviewed',
+    title: 'Extension declined',
+    message: adminResponseNote
+      ? `Your extension request was declined: ${adminResponseNote}`
+      : 'Your extension request was declined.',
+    data: {
+      requestId: String(request._id),
+      enrollmentId: String(request.Enrollment_ID),
+      status: 'DISAPPROVED',
+      link: '/learn'
+    }
   });
 
   return serializeRequest(updated);

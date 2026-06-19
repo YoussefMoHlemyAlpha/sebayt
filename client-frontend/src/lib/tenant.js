@@ -74,6 +74,21 @@ export const parseTenant = (rawHost) => {
 };
 
 /**
+ * Build the canonical storefront host for a subdomain by swapping the host's
+ * leftmost label, preserving the original port. Used to redirect an in-grace
+ * previous subdomain to the live canonical one (Decision 48).
+ *
+ * @param {string} rawHost - the incoming Host header (may include a port)
+ * @param {string} canonicalSubdomain - the tenant's current subdomain
+ * @returns {string} e.g. "newlabel.localhost:3002"
+ */
+export const buildCanonicalHost = (rawHost, canonicalSubdomain) => {
+  const port = String(rawHost || '').split(':')[1];
+  const host = `${canonicalSubdomain}.${ROOT_DOMAIN}`;
+  return port ? `${host}:${port}` : host;
+};
+
+/**
  * Client-side convenience: resolve the tenant from the browser location.
  * Returns a "root" descriptor during SSR (no window).
  */

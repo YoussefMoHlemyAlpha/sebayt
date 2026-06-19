@@ -22,6 +22,10 @@ const request = async (path, options = {}) => {
     if (body.checks) {
       error.checks = body.checks;
     }
+    // Reference-guard (e.g. media delete blocked by course sections) usage list.
+    if (body.usage) {
+      error.usage = body.usage;
+    }
     throw error;
   }
 
@@ -127,6 +131,44 @@ export const createLms = async (payload) => {
   });
 };
 
+// ----- Domains (Feature 11) -----
+
+export const checkSubdomainAvailable = async (subdomain) => {
+  return authedRequest(`/lms-configurations/subdomain-available?subdomain=${encodeURIComponent(subdomain)}`);
+};
+
+export const getDomains = async (lmsId) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/domains`);
+};
+
+export const changeSubdomain = async (lmsId, subdomain) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/subdomain`, {
+    method: 'PUT',
+    body: JSON.stringify({ subdomain })
+  });
+};
+
+export const addCustomDomain = async (lmsId, domain) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/custom-domains`, {
+    method: 'POST',
+    body: JSON.stringify({ domain })
+  });
+};
+
+export const verifyCustomDomain = async (lmsId, domain) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/custom-domains/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ domain })
+  });
+};
+
+export const removeCustomDomain = async (lmsId, domain) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/custom-domains`, {
+    method: 'DELETE',
+    body: JSON.stringify({ domain })
+  });
+};
+
 export const getWebsiteConfiguration = async (lmsId) => {
   return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/website`);
 };
@@ -148,6 +190,19 @@ export const updateCommerceSettings = async (lmsId, enabled) => {
   return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/commerce-settings`, {
     method: 'PUT',
     body: JSON.stringify({ enabled })
+  });
+};
+
+// ----- Base currency (Decision 39) -----
+
+export const getCurrencySettings = async (lmsId) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/currency-settings`);
+};
+
+export const updateCurrencySettings = async (lmsId, currency) => {
+  return authedRequest(`/lms-configurations/${encodeURIComponent(lmsId)}/currency-settings`, {
+    method: 'PUT',
+    body: JSON.stringify({ currency })
   });
 };
 
@@ -314,9 +369,25 @@ export const getNotifications = async () => {
   return authedRequest('/notifications');
 };
 
+export const getNotificationUnreadCount = async () => {
+  return authedRequest('/notifications/unread-count');
+};
+
 export const markNotificationRead = async (notificationId) => {
   return authedRequest(`/notifications/${notificationId}/read`, {
     method: 'POST'
+  });
+};
+
+export const markAllNotificationsRead = async () => {
+  return authedRequest('/notifications/read-all', {
+    method: 'POST'
+  });
+};
+
+export const dismissNotification = async (notificationId) => {
+  return authedRequest(`/notifications/${notificationId}`, {
+    method: 'DELETE'
   });
 };
 
@@ -667,6 +738,13 @@ export const getMediaFiles = async (lmsId, fileType) => {
 
 export const getMediaFile = async (lmsId, mediaFileId) => {
   return authedRequest(`/mediafiles/${mediaFileId}?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+// Short-lived signed URL to preview/open a protected media file (Decision 44).
+export const getMediaPreviewUrl = async (lmsId, mediaFileId) => {
+  return authedRequest(
+    `/mediafiles/${mediaFileId}/preview-url?lmsId=${encodeURIComponent(lmsId)}`
+  );
 };
 
 export const createMediaFile = async (payload) => {

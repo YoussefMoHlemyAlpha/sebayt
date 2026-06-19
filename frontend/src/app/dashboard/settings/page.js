@@ -10,6 +10,7 @@ import {
   canManagePermission,
   inputClassName
 } from '@/components/dashboard/formStyles';
+import DomainsManager from '@/components/dashboard/DomainsManager';
 
 const sectionLabels = {
   stats: 'Trust statistics',
@@ -402,6 +403,8 @@ export default function WebsiteSettingsPage() {
 
       <div className="mt-7 grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,0.9fr)]">
         <div className="space-y-6">
+          <DomainsManager lmsId={lmsId} canManage={canManage} />
+
           <section className="glass-panel rounded-2xl p-6">
             <h2 className="font-display text-xl font-bold text-white">Layout</h2>
             <p className="mt-1 text-sm text-gray-400">Choose the visual emphasis of the landing page.</p>

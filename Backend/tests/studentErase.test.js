@@ -51,7 +51,7 @@ const run = async () => {
   console.log('Feature 7 — student erase (integration)');
   await setup();
   try {
-    const lms = await LmsConfiguration.create({ LMS_Name: 'Erase Academy', LMS_Domain: `e${Date.now()}` });
+    const lms = await LmsConfiguration.create({ LMS_Name: 'Erase Academy', subdomain: `e${Date.now()}` });
     const lmsId = lms.LMS_ID || lms._id;
 
     const owner = await createAdmin({ Name: 'Owner', Email: `owner${Date.now()}@x.com`, Password: 'x' });

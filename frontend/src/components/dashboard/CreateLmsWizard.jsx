@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { createLms } from '@/lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import { createLms, checkSubdomainAvailable } from '@/lib/api';
 
 const academyTypes = ['Online academy', 'Corporate training', 'Course marketplace', 'School or university'];
 const currencies = ['USD', 'EGP', 'EUR', 'GBP', 'SAR', 'AED'];
@@ -37,8 +37,37 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // Live subdomain availability (Decision 48): idle | checking | available | taken | reserved | invalid
+  const [availability, setAvailability] = useState({ status: 'idle' });
 
   const update = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
+
+  // Debounced availability check against the backend as the label is typed.
+  useEffect(() => {
+    const label = form.domain.trim();
+    if (label.length < 3) {
+      setAvailability({ status: label.length === 0 ? 'idle' : 'invalid' });
+      return undefined;
+    }
+    setAvailability({ status: 'checking' });
+    const handle = setTimeout(async () => {
+      try {
+        const data = await checkSubdomainAvailable(label);
+        setAvailability({ status: data.available ? 'available' : data.reason || 'taken' });
+      } catch {
+        setAvailability({ status: 'idle' });
+      }
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [form.domain]);
+
+  const availabilityMessage = {
+    checking: { text: 'Checking availability…', cls: 'text-gray-400' },
+    available: { text: '✓ Available', cls: 'text-green-400' },
+    taken: { text: 'Already taken — try another', cls: 'text-red-300' },
+    reserved: { text: 'This subdomain is reserved', cls: 'text-red-300' },
+    invalid: { text: '3–63 letters, numbers, and hyphens', cls: 'text-red-300' }
+  }[availability.status];
 
   const onNameChange = (value) => {
     setForm((previous) => ({
@@ -50,10 +79,14 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
 
   const stepValid = useMemo(() => {
     if (step === 0) {
-      return form.name.trim().length > 1 && form.domain.trim().length >= 3;
+      return (
+        form.name.trim().length > 1 &&
+        form.domain.trim().length >= 3 &&
+        availability.status === 'available'
+      );
     }
     return true;
-  }, [step, form]);
+  }, [step, form, availability]);
 
   const next = () => setStep((value) => Math.min(value + 1, steps.length - 1));
   const back = () => setStep((value) => Math.max(value - 1, 0));
@@ -153,11 +186,16 @@ export default function CreateLmsWizard({ onClose, onCreated }) {
                         .{BASE_DOMAIN}
                       </span>
                     </div>
-                    <span className="text-xs text-gray-500">
-                      Your LMS will be available at{' '}
-                      <span className="font-mono text-gray-400">
-                        {form.domain || 'your-academy'}.{BASE_DOMAIN}
+                    <span className="flex items-center justify-between text-xs">
+                      <span className="text-gray-500">
+                        Available at{' '}
+                        <span className="font-mono text-gray-400">
+                          {form.domain || 'your-academy'}.{BASE_DOMAIN}
+                        </span>
                       </span>
+                      {availabilityMessage ? (
+                        <span className={availabilityMessage.cls}>{availabilityMessage.text}</span>
+                      ) : null}
                     </span>
                   </label>
                   <label className="block space-y-1.5">

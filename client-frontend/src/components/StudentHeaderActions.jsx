@@ -9,6 +9,7 @@ import {
   isStudentSessionValid,
   readStudentSession
 } from '@/lib/session';
+import StudentNotificationBell from '@/components/StudentNotificationBell';
 
 export default function StudentHeaderActions() {
   const router = useRouter();
@@ -66,6 +67,7 @@ export default function StudentHeaderActions() {
     <div className="site-header-actions">
       <Link href="/learn">My learning</Link>
       <Link href="/profile">{session.student?.name || 'My profile'}</Link>
+      <StudentNotificationBell />
       <button type="button" className="site-button site-button-secondary" onClick={signOut}>
         Sign out
       </button>

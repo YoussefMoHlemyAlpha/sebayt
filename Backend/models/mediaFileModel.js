@@ -37,6 +37,18 @@ const findMediaFileById = async (lmsId, mediaFileId) => {
   return MediaFile.findOne({ _id: mediaFileId, LMS_ID: lmsId });
 };
 
+// Lookup by id only — used by the signed-URL delivery route, where the
+// signature (not the LMS scope) is the access grant (Decision 44).
+const findMediaFileByAnyId = async (mediaFileId) => {
+  return MediaFile.findById(mediaFileId);
+};
+
+// All media rows still pointing at a public /uploads path — used by the
+// protected-storage migration seeder (Decision 44/45).
+const findMediaFilesWithPublicUrl = async () => {
+  return MediaFile.find({ File_URL: /^\/uploads\// });
+};
+
 const updateMediaFile = async (lmsId, mediaFileId, data) => {
   return MediaFile.findOneAndUpdate({ _id: mediaFileId, LMS_ID: lmsId }, data, {
     new: true,
@@ -54,6 +66,8 @@ module.exports = {
   createMediaFile,
   findMediaFilesByLMS,
   findMediaFileById,
+  findMediaFileByAnyId,
+  findMediaFilesWithPublicUrl,
   updateMediaFile,
   deleteMediaFile
 };

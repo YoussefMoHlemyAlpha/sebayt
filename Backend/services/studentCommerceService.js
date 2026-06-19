@@ -13,8 +13,11 @@ const crypto = require('crypto');
 const { resolveLmsByDomain } = require('./studentService');
 const { validateAndCalculateDiscount } = require('./couponService');
 const { findMonetizationPlansByIds, findMonetizationPlanById } = require('../models/monetizationPlan');
-const { findActiveGatewaysByLms } = require('../models/clientPaymentGateway');
-const { getAdapter } = require('./paymentGateways');
+const { getAdapter, getAdapterForClientGateway } = require('./paymentGateways');
+const {
+  resolveActiveGateway,
+  getActiveGatewaysForCheckout
+} = require('./paymentGatewayService');
 const {
   createStudentTransactions,
   findByGatewayTransactionId,
@@ -29,7 +32,7 @@ const { findBundleById } = require('../models/bundle');
 const { findCategoryById } = require('../models/category');
 const { buildEligibilityContext, resolveAssetEligibility } = require('./buyEligibilityService');
 const { isCommerceEnabled } = require('../utils/commerce');
-const { notify } = require('./notificationService');
+const { notify, tryNotifyStudent } = require('./notificationService');
 const { findAdminsByLms } = require('../models/admin');
 
 const assetExists = async (lmsId, assetType, assetId) => {
@@ -87,6 +90,32 @@ const notifyAdminsOfSale = async (lmsId, { gatewayTransactionId, total, currency
   } catch {
     // swallow — notifications are non-critical
   }
+};
+
+// Student purchase receipt (Decision 42 — "Purchase receipt / order placed → Student").
+const notifyStudentReceipt = async (lmsId, studentId, { gatewayTransactionId, total, currency, itemCount }) => {
+  await tryNotifyStudent({
+    recipientStudentId: studentId,
+    lmsId,
+    type: 'receipt',
+    title: 'Order confirmed',
+    message: total > 0
+      ? `Your order of ${itemCount} item${itemCount === 1 ? '' : 's'} for ${currency} ${total} is confirmed.`
+      : `Your free enrollment is confirmed.`,
+    data: { gatewayTransactionId, total, currency, itemCount, link: '/orders' }
+  });
+};
+
+// Failed-payment notice (Decision 42). Deliberately omits gateway error detail.
+const notifyPaymentFailed = async (lmsId, studentId, { total, currency }) => {
+  await tryNotifyStudent({
+    recipientStudentId: studentId,
+    lmsId,
+    type: 'payment_failed',
+    title: 'Payment failed',
+    message: `We couldn't process your payment of ${currency} ${total}. No charge was made — please try again.`,
+    data: { total, currency, link: '/cart' }
+  });
 };
 
 // ── §8.10.2.1  POST /api/lms/:domain/cart/apply-coupon ──
@@ -174,11 +203,12 @@ const listCheckoutGateways = async (domain) => {
   if (!isCommerceEnabled(lms)) {
     return { commerceEnabled: false, gateways: [] };
   }
-  const gateways = await findActiveGatewaysByLms(lms.LMS_ID);
+  // id + name + logo so the storefront can render a proper picker (Decision 38).
+  const gateways = await getActiveGatewaysForCheckout(lms.LMS_ID);
   return {
     commerceEnabled: true,
     currency: lms.Currency || 'USD',
-    gateways: gateways.map((g) => ({ gatewayType: g.GatewayType }))
+    gateways
   };
 };
 
@@ -317,6 +347,7 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
 
   const data = payload || {};
   const items = Array.isArray(data.items) ? data.items : [];
+  const gatewayId = data.gatewayId;
   const gatewayType = data.gatewayType;
   const couponName = data.couponName || null;
 
@@ -324,8 +355,8 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
     throw createError(400, 'Cart must contain at least one item');
   }
 
-  if (!gatewayType) {
-    throw createError(400, 'gatewayType is required');
+  if (!gatewayId && !gatewayType) {
+    throw createError(400, 'A payment method is required');
   }
 
   // Re-validate the cart before charging. Reject a dirty cart with the diff.
@@ -382,15 +413,12 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
   // Fetch currency
   const currency = (lms.Currency) || 'USD';
 
-  // Verify gateway is active
-  const activeGateways = await findActiveGatewaysByLms(lmsId);
-  const selectedGateway = activeGateways.find((g) => g.GatewayType === gatewayType);
-  if (!selectedGateway) {
-    throw createError(400, `Payment gateway "${gatewayType}" is not active for this LMS`);
-  }
+  // Resolve the active gateway by id (Decision 40), name as fallback.
+  const selectedGateway = await resolveActiveGateway(lmsId, { gatewayId, gatewayType });
+  const selectedGatewayType = selectedGateway.GatewayType;
 
   // Get adapter and create session (or charge in sandbox mode)
-  const adapter = await getAdapter(lmsId, gatewayType);
+  const adapter = await getAdapterForClientGateway(selectedGateway);
 
   // If adapter supports createSession, use it; otherwise fall back to charge
   let sessionResult;
@@ -407,16 +435,25 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
     });
   } else {
     // MockAdapter / sandbox: process synchronously (like existing checkout)
-    const chargeResult = await adapter.charge(totalCharge, currency, {
-      studentId,
-      lmsId,
-      itemCount: cartItems.length
-    });
+    let chargeResult;
+    try {
+      chargeResult = await adapter.charge(totalCharge, currency, {
+        studentId,
+        lmsId,
+        itemCount: cartItems.length
+      });
+    } catch (err) {
+      // Payment failed (Decision 42). Notify the student WITHOUT leaking gateway
+      // internals, then rethrow so the request still fails as before.
+      await notifyPaymentFailed(lmsId, studentId, { total: round2(totalCharge), currency });
+      throw err;
+    }
 
     // For sandbox: immediately process enrollment
     const enrollmentResult = await grantEnrollments(
       lmsId, studentId, cartItems, finalAmounts, perItemDiscount,
-      chargeResult.transactionId, gatewayType, currency, couponId
+      chargeResult.transactionId, selectedGatewayType, currency, couponId,
+      selectedGateway.PaymentGateway_ID
     );
 
     // Cart is fully purchased — empty it (Decision 3 server-persisted cart).
@@ -427,6 +464,12 @@ const initiateCheckout = async (studentId, lmsId, domain, payload) => {
       total: round2(totalCharge),
       currency,
       studentId,
+      itemCount: cartItems.length
+    });
+    await notifyStudentReceipt(lmsId, studentId, {
+      gatewayTransactionId: chargeResult.transactionId,
+      total: round2(totalCharge),
+      currency,
       itemCount: cartItems.length
     });
 
@@ -481,7 +524,12 @@ const processPaymentWebhook = async (domain, gatewayType, webhookPayload, rawBod
   }
 
   if (status !== 'success' && status !== 'completed' && status !== 'paid') {
-    // Payment was not successful — log but don't process
+    // Payment was not successful — notify the student (best-effort, no gateway
+    // internals) but don't process the order (Decision 42).
+    if (studentId) {
+      const currency = (lms.Currency) || 'USD';
+      await notifyPaymentFailed(lmsId, studentId, { total: data.amount || '', currency });
+    }
     return { status: 'ignored', reason: `Payment status: ${status}` };
   }
 
@@ -523,6 +571,14 @@ const processPaymentWebhook = async (domain, gatewayType, webhookPayload, rawBod
     gatewayTransactionId, gatewayType, currency, couponId
   );
 
+  const orderTotal = round2(finalAmounts.reduce((s, a) => s + (a || 0), 0));
+  await notifyAdminsOfSale(lmsId, {
+    gatewayTransactionId, total: orderTotal, currency, studentId, itemCount: cartItems.length
+  });
+  await notifyStudentReceipt(lmsId, studentId, {
+    gatewayTransactionId, total: orderTotal, currency, itemCount: cartItems.length
+  });
+
   return {
     status: 'processed',
     gatewayTransactionId,
@@ -540,7 +596,7 @@ const processPaymentWebhook = async (domain, gatewayType, webhookPayload, rawBod
  */
 const grantEnrollments = async (
   lmsId, studentId, cartItems, finalAmounts, perItemDiscount,
-  gatewayTransactionId, gatewayType, currency, couponId
+  gatewayTransactionId, gatewayType, currency, couponId, paymentGatewayId = null
 ) => {
   const now = new Date();
 
@@ -552,6 +608,7 @@ const grantEnrollments = async (
     amountSpent: finalAmounts[index],
     Currency: currency,
     GatewayType: gatewayType,
+    PaymentGateway_ID: paymentGatewayId,
     GatewayTransactionID: gatewayTransactionId,
     DateandTime: now,
     Coupon_ID: couponId,
@@ -636,6 +693,9 @@ const enrollFree = async (studentId, lmsId, domain, payload) => {
 
   await notifyAdminsOfSale(lmsId, {
     gatewayTransactionId, total: 0, currency, studentId, itemCount: 1
+  });
+  await notifyStudentReceipt(lmsId, studentId, {
+    gatewayTransactionId, total: 0, currency, itemCount: 1
   });
 
   return {

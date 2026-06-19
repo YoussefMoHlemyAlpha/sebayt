@@ -9,8 +9,6 @@
  * retry controls (Decision 29).
  */
 
-const fs = require('fs');
-const path = require('path');
 const createError = require('http-errors');
 const QRCode = require('qrcode');
 const { findCourseById } = require('../models/courseModel');
@@ -28,9 +26,11 @@ const {
   updateIssuedCertificate
 } = require('../models/issuedCertificate');
 const { requirePermission } = require('./accessService');
+const { tryNotifyStudent } = require('./notificationService');
 const { generateCertificatePdf, isQrField } = require('../utils/certificatePdf');
 const { generateSerial } = require('../utils/certificateSerial');
-const { UPLOADS_DIR } = require('../utils/upload');
+const { writeProtected } = require('../utils/storage');
+const { signContentUrl } = require('../utils/signedContentUrl');
 
 const normalizeKey = (key) => String(key || '').toLowerCase().replace(/[^a-z]/g, '');
 
@@ -96,7 +96,7 @@ const renderAndPersist = async ({ lmsId, studentId, courseId, course, template, 
   const issuedAt = new Date();
   const serial = generateSerial();
   const lms = await findLmsConfigurationById(lmsId);
-  const verifyUrl = buildVerifyUrl(lms && lms.LMS_Domain, serial);
+  const verifyUrl = buildVerifyUrl(lms && lms.subdomain, serial);
 
   const holderName = (student && student.name) || 'Student';
   const courseTitle = (course && course.Title) || 'Course';
@@ -128,12 +128,13 @@ const renderAndPersist = async ({ lmsId, studentId, courseId, course, template, 
 
     const pdfBytes = await generateCertificatePdf(template, values, images);
     const filename = `${Date.now()}-certificate-${courseId}.pdf`;
-    fs.writeFileSync(path.join(UPLOADS_DIR, filename), pdfBytes);
-    const fileUrl = `/uploads/${filename}`;
+    // Decision 44 — cert PDFs are student-private: store in protected storage,
+    // never the public /uploads path. file_url holds the bare storage key.
+    const fileKey = writeProtected(filename, Buffer.from(pdfBytes));
 
     const doc = {
       ...baseSnapshot,
-      file_url: fileUrl,
+      file_url: fileKey,
       status: 'issued',
       error_message: null
     };
@@ -189,7 +190,7 @@ const issueIfEligible = async (lmsId, studentId, courseId) => {
   }
 
   // Retry a prior failed record in place; otherwise create fresh.
-  return renderAndPersist({
+  const cert = await renderAndPersist({
     lmsId,
     studentId,
     courseId,
@@ -197,6 +198,24 @@ const issueIfEligible = async (lmsId, studentId, courseId) => {
     template,
     student,
     existing: existing && existing.status === 'failed' ? existing : null
+  });
+  await notifyCertificateIssued(lmsId, cert);
+  return cert;
+};
+
+// Notify the student a certificate was issued (Decision 42). Best-effort, and
+// only fires for a successfully rendered ('issued') certificate.
+const notifyCertificateIssued = async (lmsId, cert) => {
+  if (!cert || cert.status !== 'issued') {
+    return;
+  }
+  await tryNotifyStudent({
+    recipientStudentId: cert.student_id,
+    lmsId,
+    type: 'certificate_issued',
+    title: 'Certificate issued',
+    message: `Your certificate for "${cert.course_title || 'your course'}" is ready.`,
+    data: { certificateId: String(cert._id), serial: cert.serial, link: '/certificates' }
   });
 };
 
@@ -206,7 +225,9 @@ const serializeIssued = (cert) => ({
   courseTitle: cert.course_title || '',
   serial: cert.serial || '',
   status: cert.status || 'issued',
-  fileUrl: cert.file_url || '',
+  // Decision 44 — the PDF is served only through the signed, access-checked
+  // delivery route, never a public path.
+  fileUrl: cert.status === 'issued' && cert.file_url ? signContentUrl('certificate', cert._id).url : '',
   verifyUrl: cert.verify_url || '',
   issuedAt: cert.issued_at
 });
@@ -268,6 +289,7 @@ const manualIssue = async (adminId, lmsId, studentId, courseId) => {
     issuedBy: adminId,
     existing: existing && existing.status === 'failed' ? existing : null
   });
+  await notifyCertificateIssued(lmsId, cert);
   return serializeIssued(cert);
 };
 
@@ -322,6 +344,19 @@ const revokeCertificate = async (adminId, lmsId, certId, reason) => {
     revoked_by: adminId,
     revoke_reason: reason || ''
   });
+
+  // Notify the student their certificate was revoked (Decision 42 — D29).
+  await tryNotifyStudent({
+    recipientStudentId: cert.student_id,
+    lmsId,
+    type: 'certificate_revoked',
+    title: 'Certificate revoked',
+    message: reason
+      ? `Your certificate for "${cert.course_title || 'your course'}" was revoked: ${reason}`
+      : `Your certificate for "${cert.course_title || 'your course'}" was revoked.`,
+    data: { certificateId: String(cert._id), serial: cert.serial, link: '/certificates' }
+  });
+
   return serializeIssued(updated);
 };
 

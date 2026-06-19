@@ -59,7 +59,7 @@ const run = async () => {
     created.lms = await LmsConfiguration.create({
       _id: lmsId,
       LMS_ID: lmsId,
-      LMS_Domain: domain,
+      subdomain: domain,
       LMS_Name: 'E2E Academy',
       Currency: 'USD',
       Meta_Data: { commerce: { enabled: true } }

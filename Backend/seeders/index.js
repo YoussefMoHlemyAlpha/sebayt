@@ -18,11 +18,17 @@ const mongoose = require('mongoose');
 const connectDatabase = require('../config/database');
 const { seedPaymentGateways } = require('./paymentGateways.seeder');
 const { seedCourseAuthoring } = require('./backfillCourseAuthoring.seeder');
+const { seedGatewayIds } = require('./backfillGatewayIds.seeder');
+const { seedProtectedMedia } = require('./migrateProtectedMedia.seeder');
+const { seedDomains } = require('./migrateDomains.seeder');
 
 // Ordered list of seeders that must run before the platform is usable.
 const seeders = [
   { name: 'Payment gateways', run: seedPaymentGateways },
-  { name: 'Course authoring backfill (status + stable section ids)', run: seedCourseAuthoring }
+  { name: 'Course authoring backfill (status + stable section ids)', run: seedCourseAuthoring },
+  { name: 'Client gateway id backfill (Decision 40)', run: seedGatewayIds },
+  { name: 'Protected media/cert migration (Decision 44/45)', run: seedProtectedMedia },
+  { name: 'Domain split migration (Decision 47/48/49)', run: seedDomains }
 ];
 
 const run = async () => {

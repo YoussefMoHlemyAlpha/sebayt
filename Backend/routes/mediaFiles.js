@@ -8,6 +8,7 @@ const {
   createMediaFileForLms,
   createMediaFileFromUpload,
   updateMediaFileForLms,
+  getMediaPreviewUrl,
   deleteMediaFileForLms
 } = require('../services/mediaFileService');
 
@@ -39,6 +40,17 @@ router.post('/', requireAuth, async (req, res, next) => {
     const data = await createMediaFileForLms(req.adminId, lmsId, payload);
 
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/mediafiles/:id/preview-url?lmsId= — signed URL for admin preview (D44)
+router.get('/:id/preview-url', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getMediaPreviewUrl(req.adminId, req.query.lmsId, req.params.id);
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

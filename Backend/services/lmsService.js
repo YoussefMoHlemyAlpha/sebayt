@@ -16,6 +16,7 @@ const {
 const {
   serializeLmsWithMembership,
   normalizeSubdomain,
+  isValidSubdomain,
   RESERVED_SUBDOMAINS
 } = require('./adminService');
 const { isCommerceEnabled } = require('../utils/commerce');
@@ -71,8 +72,8 @@ const createLmsForAdmin = async (adminId, lmsData) => {
 
   const domain = normalizeSubdomain(data.domain);
 
-  if (domain.length < 3) {
-    throw createError(400, 'Subdomain must be at least 3 characters (letters, numbers, hyphens)');
+  if (!isValidSubdomain(domain)) {
+    throw createError(400, 'Subdomain must be 3–63 characters: lowercase letters, numbers, and hyphens (not at the ends)');
   }
 
   if (RESERVED_SUBDOMAINS.has(domain)) {
@@ -87,7 +88,7 @@ const createLmsForAdmin = async (adminId, lmsData) => {
 
   const lms = await createLmsConfiguration({
     LMS_Name: data.name,
-    LMS_Domain: domain,
+    subdomain: domain,
     Currency: data.currency || 'USD',
     Logo: data.logo || '',
     Meta_Data: {
@@ -338,6 +339,56 @@ const normalizeRegistrationSettings = (rawFields) => {
   });
 };
 
+// ── Base currency (single per-tenant currency, Decision 39) ──
+
+// Common ISO 4217 currencies offered in the admin selector. All plans are
+// priced and charged in the tenant's single base currency — no conversion.
+const SUPPORTED_CURRENCIES = [
+  { code: 'USD', label: 'US Dollar' },
+  { code: 'EUR', label: 'Euro' },
+  { code: 'GBP', label: 'British Pound' },
+  { code: 'EGP', label: 'Egyptian Pound' },
+  { code: 'SAR', label: 'Saudi Riyal' },
+  { code: 'AED', label: 'UAE Dirham' },
+  { code: 'CAD', label: 'Canadian Dollar' },
+  { code: 'AUD', label: 'Australian Dollar' },
+  { code: 'INR', label: 'Indian Rupee' },
+  { code: 'NGN', label: 'Nigerian Naira' },
+  { code: 'KES', label: 'Kenyan Shilling' },
+  { code: 'ZAR', label: 'South African Rand' },
+  { code: 'JPY', label: 'Japanese Yen' },
+  { code: 'BRL', label: 'Brazilian Real' }
+];
+const SUPPORTED_CURRENCY_CODES = new Set(SUPPORTED_CURRENCIES.map((c) => c.code));
+
+const getCurrencySettings = async (adminId, lmsId) => {
+  await requirePermission(adminId, lmsId, 'manage_payments');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  return { currency: lms.Currency || 'USD', supported: SUPPORTED_CURRENCIES };
+};
+
+const updateCurrencySettings = async (adminId, lmsId, payload) => {
+  await requirePermission(adminId, lmsId, 'manage_payments');
+  const lms = await findLmsConfigurationById(lmsId);
+
+  if (!lms) {
+    throw createError(404, 'LMS was not found');
+  }
+
+  const currency = String((payload && payload.currency) || '').trim().toUpperCase();
+  if (!SUPPORTED_CURRENCY_CODES.has(currency)) {
+    throw createError(400, 'Unsupported currency');
+  }
+
+  const updated = await updateLmsConfigurationById(lmsId, { Currency: currency });
+  return { currency: updated.Currency, supported: SUPPORTED_CURRENCIES };
+};
+
 // ── Commerce settings (per-tenant buying capability, Decision 1) ──
 
 const getCommerceSettings = async (adminId, lmsId) => {
@@ -409,5 +460,7 @@ module.exports = {
   getRegistrationSettings,
   updateRegistrationSettings,
   getSystemRegistrationFields,
-  normalizeRegistrationSettings
+  normalizeRegistrationSettings,
+  getCurrencySettings,
+  updateCurrencySettings
 };

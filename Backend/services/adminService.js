@@ -23,13 +23,26 @@ const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 
 // Subdomain labels that may not be claimed by tenants (reserved for the
 // platform itself / common infra hosts).
+// Reserved subdomain labels (Decision 48): platform route prefixes + common
+// infra hosts a tenant must not be able to claim/hijack.
 const RESERVED_SUBDOMAINS = new Set([
-  'www', 'api', 'admin', 'app', 'dashboard', 'mail', 'static', 'assets', 'cdn'
+  'www', 'api', 'admin', 'app', 'dashboard', 'mail', 'static', 'assets', 'cdn',
+  'login', 'signin', 'signup', 'register', 'status', 'verify', 'content',
+  'uploads', 'health', 'support', 'help', 'blog', 'docs', 'billing', 'account',
+  'settings', 'media', 'files', 'store', 'checkout'
 ]);
+
+// Strict subdomain format (Decision 48): 3–63 chars, lowercase alnum + hyphen,
+// no leading/trailing hyphen. Assumes an already-normalized label.
+const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
+const isValidSubdomain = (value) => {
+  const v = String(value || '');
+  return v.length >= 3 && v.length <= 63 && SUBDOMAIN_PATTERN.test(v);
+};
 
 // When an LMS is created the creator only provides the subdomain *label*
 // (e.g. "academy"); the platform base domain (e.g. ".localhost") is appended
-// for display by the frontend. The stored `LMS_Domain` is just this label, so
+// for display by the frontend. The stored `subdomain` is just this label, so
 // the tenant resolves identically across environments (academy.localhost,
 // academy.sebayt.com, …). This reduces any input to a clean, single label.
 const normalizeSubdomain = (value) => {
@@ -101,10 +114,16 @@ const serializeAdmin = (admin) => {
 };
 
 const serializeLms = (lms) => {
+  const verifiedCustomDomains = (lms.customDomains || [])
+    .filter((d) => d.status === 'verified')
+    .map((d) => d.domain);
   return {
     id: lms.LMS_ID || lms._id,
     name: lms.LMS_Name,
-    domain: lms.LMS_Domain,
+    subdomain: lms.subdomain,
+    // Back-compat alias for any consumer still reading `domain` (== subdomain).
+    domain: lms.subdomain,
+    customDomains: verifiedCustomDomains,
     logo: lms.Logo,
     currency: lms.Currency,
     metadata: lms.Meta_Data
@@ -241,6 +260,7 @@ const getAdminSession = async (token) => {
 module.exports = {
   signupAdminAccount,
   RESERVED_SUBDOMAINS,
+  isValidSubdomain,
   signinAdmin,
   getAdminSession,
   verifyToken,

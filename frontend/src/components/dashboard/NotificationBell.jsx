@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useDashboard } from '@/app/dashboard/DashboardContext';
 import { respondInvitation, markNotificationRead } from '@/lib/api';
 
@@ -12,21 +13,39 @@ const typeStyles = {
   ownership_transfer_accepted: 'text-green-400',
   ownership_transfer_declined: 'text-red-300',
   member_removed: 'text-red-300',
+  role_changed: 'text-brand-gold',
+  sale: 'text-green-400',
+  refund: 'text-red-300',
+  extension_request: 'text-blue-200',
   info: 'text-blue-200'
 };
 
 // Notifications that carry an actionable invitation/transfer the user can answer.
 const ACTIONABLE_TYPES = ['invitation', 'ownership_transfer'];
 
-function NotificationItem({ note, onRespond, onRead, busy }) {
+function NotificationItem({ note, onRespond, onRead, onDismiss, onOpen, busy }) {
   const isPendingInvite = ACTIONABLE_TYPES.includes(note.type) && !note.read && note.data?.invitationId;
+  const hasLink = Boolean(note.link) && !isPendingInvite;
 
   return (
-    <div className={`border-b border-brand-blue-lighter/40 px-4 py-3 ${note.read ? 'opacity-70' : ''}`}>
+    <div className={`group relative border-b border-brand-blue-lighter/40 px-4 py-3 ${note.read ? 'opacity-70' : ''}`}>
+      <button
+        type="button"
+        onClick={() => onDismiss(note)}
+        className="absolute right-2 top-2 hidden h-5 w-5 items-center justify-center rounded text-gray-500 transition hover:text-red-300 group-hover:flex"
+        aria-label="Dismiss notification"
+      >
+        ×
+      </button>
       <div className="flex items-start gap-2">
         <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${note.read ? 'bg-transparent' : 'bg-brand-gold'}`}></span>
         <div className="min-w-0 flex-1">
-          <p className={`text-sm font-medium ${typeStyles[note.type] || 'text-white'}`}>{note.title}</p>
+          <p
+            className={`text-sm font-medium ${typeStyles[note.type] || 'text-white'} ${hasLink ? 'cursor-pointer hover:underline' : ''}`}
+            onClick={hasLink ? () => onOpen(note) : undefined}
+          >
+            {note.title}
+          </p>
           <p className="mt-0.5 text-xs leading-relaxed text-gray-400">{note.message}</p>
 
           {isPendingInvite ? (
@@ -46,14 +65,26 @@ function NotificationItem({ note, onRespond, onRead, busy }) {
                 Refuse
               </button>
             </div>
-          ) : !note.read ? (
-            <button
-              onClick={() => onRead(note)}
-              className="mt-2 text-xs text-gray-500 transition hover:text-brand-gold"
-            >
-              Mark as read
-            </button>
-          ) : null}
+          ) : (
+            <div className="mt-2 flex gap-3">
+              {hasLink ? (
+                <button
+                  onClick={() => onOpen(note)}
+                  className="text-xs text-gray-500 transition hover:text-brand-gold"
+                >
+                  View
+                </button>
+              ) : null}
+              {!note.read ? (
+                <button
+                  onClick={() => onRead(note)}
+                  className="text-xs text-gray-500 transition hover:text-brand-gold"
+                >
+                  Mark as read
+                </button>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -61,7 +92,8 @@ function NotificationItem({ note, onRespond, onRead, busy }) {
 }
 
 export default function NotificationBell() {
-  const { notifications, unreadCount, refresh } = useDashboard();
+  const { notifications, unreadCount, refresh, markAllRead, dismiss } = useDashboard();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -99,6 +131,38 @@ export default function NotificationBell() {
     }
   };
 
+  const handleDismiss = async (note) => {
+    try {
+      await dismiss(note.id);
+    } catch {
+      // non-critical
+    }
+  };
+
+  const handleMarkAll = async () => {
+    try {
+      await markAllRead();
+    } catch {
+      // non-critical
+    }
+  };
+
+  // Deep-link to the notification's target, marking it read on the way (Decision 42).
+  const handleOpen = async (note) => {
+    if (!note.read) {
+      try {
+        await markNotificationRead(note.id);
+        await refresh();
+      } catch {
+        // non-critical — still navigate
+      }
+    }
+    setOpen(false);
+    if (note.link) {
+      router.push(note.link);
+    }
+  };
+
   return (
     <div className="relative" ref={containerRef}>
       <button
@@ -121,7 +185,12 @@ export default function NotificationBell() {
           <div className="flex items-center justify-between border-b border-brand-blue-lighter/60 px-4 py-3">
             <p className="font-display font-semibold text-white">Notifications</p>
             {unreadCount > 0 ? (
-              <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-xs text-brand-gold">{unreadCount} new</span>
+              <button
+                onClick={handleMarkAll}
+                className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-xs text-brand-gold transition hover:bg-brand-gold/25"
+              >
+                Mark all read
+              </button>
             ) : null}
           </div>
 
@@ -140,6 +209,8 @@ export default function NotificationBell() {
                   busy={busy}
                   onRespond={handleRespond}
                   onRead={handleRead}
+                  onDismiss={handleDismiss}
+                  onOpen={handleOpen}
                 />
               ))
             )}

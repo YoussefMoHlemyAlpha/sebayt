@@ -35,6 +35,7 @@ yarn-error.log*
 *.sqlite3
 *.db
 uploads/
+storage/protected/
 tmp/
 temp/
 

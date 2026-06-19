@@ -80,6 +80,18 @@ const findIssuedCertificateBySerial = async (lmsId, serial) => {
   return IssuedCertificate.findOne({ LMS_ID: lmsId, serial });
 };
 
+// Lookup by id only — used by the signed-URL delivery route (Decision 44),
+// where the signature is the access grant.
+const findIssuedCertificateByAnyId = async (id) => {
+  return IssuedCertificate.findById(id);
+};
+
+// All issued certs whose PDF still points at a public /uploads path — used by
+// the protected-storage migration seeder (Decision 44/45).
+const findIssuedCertificatesWithPublicUrl = async () => {
+  return IssuedCertificate.find({ file_url: /^\/uploads\// });
+};
+
 const updateIssuedCertificate = async (lmsId, id, patch) => {
   return IssuedCertificate.findOneAndUpdate({ LMS_ID: lmsId, _id: id }, patch, { new: true });
 };
@@ -98,6 +110,8 @@ module.exports.findIssuedCertificateByStudentAndCourse = findIssuedCertificateBy
 module.exports.findActiveIssuedCertByStudentAndCourse = findActiveIssuedCertByStudentAndCourse;
 module.exports.findIssuedCertificatesByLMS = findIssuedCertificatesByLMS;
 module.exports.findIssuedCertificateById = findIssuedCertificateById;
+module.exports.findIssuedCertificateByAnyId = findIssuedCertificateByAnyId;
+module.exports.findIssuedCertificatesWithPublicUrl = findIssuedCertificatesWithPublicUrl;
 module.exports.findIssuedCertificateBySerial = findIssuedCertificateBySerial;
 module.exports.updateIssuedCertificate = updateIssuedCertificate;
 module.exports.countIssuedCertificatesByCourse = countIssuedCertificatesByCourse;

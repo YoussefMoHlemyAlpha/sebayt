@@ -76,9 +76,10 @@ Most Mongoose collections carry an `LMS_ID` field (indexed) and every admin-side
 
 When a creator makes an LMS, they choose a **unique subdomain** off the platform's domain — that subdomain becomes their LMS's URL (e.g. `myschool.<platform-domain>`). Later they may also point a **custom domain** at the same LMS, served alongside the subdomain.
 
-Current implementation:
-- The tenant identifier is the `LMS_Domain` field on `lmsConfiguration` (a single, unique, lowercased string). There is **not yet** a separate subdomain-vs-custom-domain split in the schema — design new domain features to extend this cleanly when the time comes, and remember any change here must still fit `db_design`.
-- Student-facing endpoints are domain-scoped under `/api/lms/:domain/*` (`Backend/routes/studentPortal.js`). Resolution is an exact match on `LMS_Domain` via `resolveLmsByDomain` → `findLmsConfigurationByDomain(domain)` in `Backend/services/studentService.js` / `Backend/models/lmsConfiguration.js`.
+Current implementation (Feature 11 — Decisions 47–49):
+- `lmsConfiguration` carries a permanent canonical **`subdomain`** (unique, lowercased) + **`customDomains[]`** (each `{ domain, status: pending|verified|failed, verificationToken, … }`) + **`previousSubdomains[]`** (`{ subdomain, expiresAt }`, redirect grace). (`LMS_Domain` was renamed to `subdomain` — `seeders/migrateDomains.seeder.js` backfills legacy rows.)
+- Student-facing endpoints are domain-scoped under `/api/lms/:domain/*` (`Backend/routes/studentPortal.js`). Resolution goes through `resolveLmsByDomain` → `findLmsConfigurationByDomain` → **`resolveDomainMatch(host)`** (`Backend/models/lmsConfiguration.js`), which matches the subdomain, a **verified** custom domain, or an **in-grace previous subdomain**, returning `{ lms, via }`.
+- **Domain management** is `Backend/services/domainService.js` → routes on `/api/lms-configurations` (`subdomain-available`, `:lmsId/domains`, `:lmsId/subdomain`, `:lmsId/custom-domains[/verify]`), all gated by `manage_settings`. Subdomain validation/reserved-list live in `adminService` (`isValidSubdomain`, `RESERVED_SUBDOMAINS`). Custom-domain DNS verification uses Node `dns` (TXT token), bypassed by `DOMAIN_VERIFY_SANDBOX=true` in dev. Admin UI: `CreateLmsWizard` (live availability) + Settings → `DomainsManager.jsx`. Storefront redirects in-grace old subdomains to canonical (`client-frontend/src/app/page.js`, via `resolvedVia`/`canonicalSubdomain` on the public profile).
 
 > [!NOTE]
 > **SSL / certificate provisioning (Caddy) is deliberately deferred** — do not build the Caddy/automatic-HTTPS setup yet, but design domain handling so it can be added later. **For now, use `localhost` as the platform domain and create per-tenant subdomains off it for local testing** (e.g. `myschool.localhost`). Don't hardcode a production domain or assume HTTPS in tenant-resolution code paths.
@@ -111,13 +112,32 @@ Use the exported helpers `resolvePermissions(membership, role)` and `hasPermissi
 
 The payment integration uses a **strategy/adapter pattern** rooted in `Backend/services/paymentGateways/baseAdapter.js`. Each gateway adapter implements `charge(amount, currency, metadata)` and `validateCredentials(credentials)`. The `MockAdapter` is the in-process fake used by tests; `StripeAdapter` is the real implementation.
 
-A `PaymentGateway` document is the system-level definition (provider type, adapter name). A `ClientPaymentGateway` document is the per-tenant configuration (encrypted credentials, active flag). These two collections are joined in code by `paymentGateway.Name` — this join key is fragile and a known issue; prefer looking up the gateway doc by ID if you are editing that path.
+A `PaymentGateway` document is the system-level definition (provider type, adapter name). A `ClientPaymentGateway` document is the per-tenant configuration (encrypted credentials, active flag). They are joined by `clientPaymentGateway.PaymentGateway_ID` → `paymentGateway._id` (Decision 40; the old fragile `PaymentGateway.Name` join was replaced — `GatewayType` is kept only as a denormalized name for adapter selection + display). Checkout resolves the gateway by the client gateway's `_id` via `paymentGatewayService.resolveActiveGateway` and builds the adapter with `getAdapterForClientGateway`. The `backfillGatewayIds.seeder.js` backfills `PaymentGateway_ID` on legacy rows.
 
 Gateway credentials are encrypted at rest with **AES-256-GCM** in `Backend/utils/encryption.js` (`encrypt` / `decrypt` / `maskCredentials`). The encryption key is `CREDENTIAL_ENCRYPTION_KEY` in `.env` (must be 32 bytes for AES-256).
 
 Checkout is implemented in `Backend/services/checkoutService.js`. It is a 10-step pipeline (idempotency check → plan resolution → totals → coupon → currency → gateway charge → transactions → enrollments → cache). Idempotency is an in-memory `Map` with a 10-minute TTL scoped to `(studentId, lmsId, idempotencyKey)`; this is per-process, so do not assume it survives a restart or works across multiple backend instances.
 
 The full commerce/payments design (FR-14 through FR-32) lives in `implementation_plan.md`. Read that file before changing anything in `services/checkoutService.js`, `services/commerceService.js`, `services/couponService.js`, `services/enrollmentService.js`, or the related routes.
+
+## Notifications (Feature 9 — Decisions 41–43)
+
+Two-audience in-app notification system (email deferred but the model is channel-ready). The `notification` model (`Backend/models/notification.js`) is **audience-aware**: one doc targets either an admin (`audience: 'admin'`, `recipientAdminId`) or a student (`audience: 'student'`, `recipientStudentId`), with `LMS_ID` scope, `channel` (`in_app`|`email`), `type` (the Decision 42 event enum), `read`/`readAt`. **It is intentionally not in `db_design`** — a deliberate extension like `courseProgress`/`cart`.
+
+- **Emit** via `Backend/services/notificationService.js`: `notify` (one admin), `notifyAdmins(lmsId, …)` (fan-out to all LMS admins, best-effort), `notifyStudent` / `tryNotifyStudent` (best-effort). **Always emit from the service that owns the action** (already wired: checkout receipt + payment-failed, refund, extension request + review, manual enrollment, essay grade/override, certificate issue/revoke, role change, sale, invitations/ownership). Emitters are best-effort — a notification failure must never roll back the action.
+- **Read/manage**: admin endpoints in `routes/notifications.js` (`GET /`, `GET /unread-count`, `POST /:id/read`, `POST /read-all`, `DELETE /:id`); student endpoints under `/api/lms/:domain/me/notifications*` in `routes/studentPortal.js`. Each notification carries `data.link` for deep-linking.
+- **Time-based events** (access expiring/expired) come from `services/accessExpiryService.js` (`runExpiryNotifications`, one-nudge-per-state dedupe), run via `npm run notify:expiry` (`scripts/notifyExpiringAccess.js`). **Wiring it to a scheduler/cron is deferred** (matches the SSL/Caddy-deferred stance) — it is idempotent, so re-running is safe.
+- **UI**: admin `frontend/src/components/dashboard/NotificationBell.jsx` (badge, mark-all-read, dismiss, deep-links); student `client-frontend/src/components/StudentNotificationBell.jsx` (themed `.site-notif-*`, in the storefront header). Tests: `Backend/tests/notifications.test.js`.
+
+## Media Library & protected content (Feature 10 — Decisions 44–46)
+
+Course media (Video/Content) and certificate PDFs are **protected**: never served from the public `/uploads` static path, only through an **access-checked, short-lived signed-URL** route.
+
+- **Storage abstraction** — `Backend/utils/storage.js` (Decision 45 hedge). `PUBLIC_DIR` (= `Backend/uploads`, still `express.static`) for public assets (thumbnails, storefront images, registration uploads, cert-template backgrounds); non-static `PROTECTED_DIR` (= `Backend/storage/protected`) for course media + cert PDFs. Use its `saveProtectedUpload` / `writeProtected` / `moveToProtected` / `openProtectedStream` / `statProtected` / `removeProtected` / `contentTypeFor` — **do not** write protected files to `/uploads` or read them with `fs` directly. It's the seam for a future S3 swap. A stored `File_URL`/`file_url` now holds a bare **key** (filename) for new/migrated rows; delivery falls back to `/uploads` for un-migrated legacy keys.
+- **Signed URLs** — `Backend/utils/signedContentUrl.js`: `signContentUrl(kind, id, ttl?)` / `verifyContentSignature(...)`, `kind ∈ {media, certificate}`, HMAC-SHA256 keyed by `CONTENT_URL_SECRET` (falls back to `AUTH_TOKEN_SECRET`). **Only mint a signed URL after an access check** (the issuer is the grant; the delivery route does not re-check enrollment).
+- **Delivery** — `GET /api/content/:kind/:id?exp=&sig=` (`routes/content.js` → `services/contentDeliveryService.js`): signature-verified (no JWT, so `<video>`/`<iframe>` load it), streams with HTTP **Range** for seeking. Issue points: `learningService.resolveSectionResource` (after the course access/lock gate) + its refresh endpoint `GET /api/lms/:domain/courses/:courseId/sections/:sectionId/content-url`; admin `GET /api/mediafiles/:id/preview-url`; `certificateIssuanceService.serializeIssued`.
+- **Delete guard (D46)** — `mediaFileService.deleteMediaFileForLms` rejects (409 + `usage`) when any `course.Sections.Resource_ID` references the media (`findCoursesReferencingResource`), else deletes + `removeProtected`. The 409 `usage` array is surfaced by the central error handler (alongside `checks`).
+- **Migration** — `seeders/migrateProtectedMedia.seeder.js` (in the seed runner) moves legacy `/uploads` media + cert PDFs into protected storage; idempotent.
 
 ## Frontend
 
@@ -159,17 +179,20 @@ Backend `.env` keys in use:
 - `AUTH_TOKEN_SECRET` — JWT secret for admin tokens.
 - `STUDENT_TOKEN_SECRET` — JWT secret for student tokens.
 - `CREDENTIAL_ENCRYPTION_KEY` — 32-byte AES-256 key for gateway credentials.
+- `CONTENT_URL_SECRET` — HMAC key for signing protected-content delivery URLs (Feature 10, Decision 44). Falls back to `AUTH_TOKEN_SECRET` if unset.
+- `DOMAIN_VERIFY_SANDBOX` — when `true`, custom-domain verification auto-passes without a real DNS lookup (Feature 11, Decision 49 — for local/dev where real DNS records can't be set).
+- `STOREFRONT_BASE_DOMAIN` — also reused as the platform base domain for building a tenant's canonical `{subdomain}.{base}` host in `domainService`.
 - `PAYMENT_SANDBOX_MODE` — toggles sandbox vs live behavior in gateway adapters.
 - `STOREFRONT_PROTOCOL` / `STOREFRONT_BASE_DOMAIN` — used to build the public certificate verification URL printed/QR-encoded on issued certificates (`{protocol}://{LMS_Domain}.{base}/verify/{serial}`). Default `http` + `localhost:3000`. Keep non-HTTPS-assuming per the SSL-deferred guidance.
 
 Frontend env:
 - `NEXT_PUBLIC_API_URL` — base URL for the API client. Defaults to `http://localhost:3001/api`.
-- `NEXT_PUBLIC_LMS_BASE_DOMAIN` — the platform base domain tenant subdomains hang off (admin console). Defaults to `localhost`. In the LMS-creation wizard the creator types only the subdomain **label**; this is shown as the `.{base}` suffix and the label alone is stored as `LMS_Domain`. The `client-frontend` storefront uses the same variable to split the request host into a tenant.
+- `NEXT_PUBLIC_LMS_BASE_DOMAIN` — the platform base domain tenant subdomains hang off (admin console). Defaults to `localhost`. In the LMS-creation wizard the creator types only the subdomain **label**; this is shown as the `.{base}` suffix and the label alone is stored as `subdomain`. The `client-frontend` storefront uses the same variable to split the request host into a tenant.
 
 ## Known gaps and quirks (do not paper over)
 
 - `Backend/models/course.js` lacks `LMS_ID`. Cross-tenant safety is not enforced at the schema level.
-- `PaymentGateway` and `ClientPaymentGateway` are joined by `PaymentGateway.Name` (a string). Fragile; should be by `_id`.
+- `PaymentGateway` ↔ `ClientPaymentGateway` are now joined by `_id` (`ClientPaymentGateway.PaymentGateway_ID`) — the old `PaymentGateway.Name` string join was fixed in Feature 8 (Decision 40). `GatewayType` (name) is retained only as a denormalized adapter/display key.
 - Backend has no `npm test` / `npm run lint` scripts — tests are run by invoking node directly (`node Backend/tests/checkout.test.js`).
 - Idempotency cache in checkout is in-memory and per-process.
 - Course access resolution now lives in `services/courseAccessService.js` (`canAccessCourse`); the old `checkoutService.js` TODO is resolved. Checkout still does not explode Bundle/Category purchases into per-course enrollment rows — access is resolved at read time instead.
@@ -177,7 +200,7 @@ Frontend env:
 - No `.cursor/rules/`, `.cursorrules`, or `.github/copilot-instructions.md` exist.
 - `frontend/README.md` is the default Next.js boilerplate and does not describe the project — do not rely on it.
 - `client-frontend/` is an **empty placeholder** — the tenant/student storefront has not been scaffolded yet. Don't assume code exists there.
-- `LMS_Domain` is a single string with no subdomain/custom-domain split yet, and SSL/Caddy provisioning is not built — see [Multi-tenancy → Tenant addressing](#tenant-addressing-subdomains--custom-domains).
+- Tenant addressing now uses `subdomain` + verified `customDomains[]` + in-grace `previousSubdomains[]` (Feature 11); **SSL/Caddy provisioning is still deferred** (slots in at custom-domain verification success) — see [Multi-tenancy → Tenant addressing](#tenant-addressing-subdomains--custom-domains).
 
 ## Reference docs
 

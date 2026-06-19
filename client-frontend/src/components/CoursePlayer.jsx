@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   getCourseForLearning,
+  getSectionContentUrl,
   updateSectionProgress,
   startQuiz,
   submitQuiz
@@ -216,6 +217,21 @@ function QuizRunner({ tenant, token, courseId, section, onCompleted }) {
 function SectionContent({ tenant, token, courseId, section, reload }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Decision 44 — the resource URL is a short-lived signed link. Keep it in
+  // state so we can transparently refetch a fresh one if it expires mid-session.
+  // This component is remounted per section (key={section.id}), so the initial
+  // value stays in sync with the active section without a reset effect.
+  const [srcUrl, setSrcUrl] = useState(section.resource ? section.resource.url : '');
+
+  // Refetch a fresh signed URL when the media element fails to load (expired link).
+  const refreshUrl = useCallback(async () => {
+    try {
+      const data = await getSectionContentUrl(tenant, token, courseId, section.id);
+      setSrcUrl(data.url);
+    } catch {
+      setError('Your session expired — please reload the page.');
+    }
+  }, [tenant, token, courseId, section.id]);
 
   const markComplete = async (percent = 100) => {
     setBusy(true);
@@ -238,7 +254,14 @@ function SectionContent({ tenant, token, courseId, section, reload }) {
     return (
       <div>
         {error ? <p className="site-form-error">{error}</p> : null}
-        <video className="site-video" controls src={assetUrl(section.resource.url)} onEnded={() => markComplete(100)} />
+        <video
+          key={srcUrl}
+          className="site-video"
+          controls
+          src={assetUrl(srcUrl)}
+          onError={refreshUrl}
+          onEnded={() => markComplete(100)}
+        />
         <div className="site-player-actions">
           <button
             type="button"
@@ -257,9 +280,15 @@ function SectionContent({ tenant, token, courseId, section, reload }) {
     return (
       <div>
         {error ? <p className="site-form-error">{error}</p> : null}
-        <iframe className="site-doc-frame" src={assetUrl(section.resource.url)} title={section.title} />
+        <iframe
+          key={srcUrl}
+          className="site-doc-frame"
+          src={assetUrl(srcUrl)}
+          title={section.title}
+          onError={refreshUrl}
+        />
         <div className="site-player-actions">
-          <a className="site-button site-button-secondary" href={assetUrl(section.resource.url)} target="_blank" rel="noreferrer">
+          <a className="site-button site-button-secondary" href={assetUrl(srcUrl)} target="_blank" rel="noreferrer">
             Open in new tab
           </a>
           <button
@@ -430,6 +459,7 @@ export default function CoursePlayer({ tenant, token, courseId }) {
               <>
                 <h1>{active.title}</h1>
                 <SectionContent
+                  key={active.id}
                   tenant={tenant}
                   token={token}
                   courseId={courseId}

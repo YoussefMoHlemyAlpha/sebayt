@@ -19,8 +19,7 @@ const {
 } = require('../models/studentTransaction');
 const { findEnrollmentsByPlan, expireEnrollment } = require('../models/enrollment');
 const { getAdapter } = require('./paymentGateways');
-const { notify } = require('./notificationService');
-const { findAdminsByLms } = require('../models/admin');
+const { notifyAdmins, tryNotifyStudent } = require('./notificationService');
 
 const refundTransaction = async (adminId, lmsId, transactionId, { reason } = {}) => {
   if (!lmsId || !transactionId) {
@@ -62,24 +61,27 @@ const refundTransaction = async (adminId, lmsId, transactionId, { reason } = {})
     await expireEnrollment(enrollment._id);
   }
 
-  // Notify admins (best-effort).
-  try {
-    const admins = await findAdminsByLms(lmsId);
-    await Promise.all(
-      admins.map((admin) =>
-        notify({
-          recipientAdminId: admin._id,
-          lmsId,
-          type: 'refund',
-          title: 'Refund issued',
-          message: `A transaction of ${txn.Currency} ${txn.amountSpent} was refunded.`,
-          data: { transactionId: String(txn._id), reversalId: String(reversal._id), studentId: txn.Student_ID }
-        })
-      )
-    );
-  } catch {
-    // non-critical
-  }
+  // Notify admins (operational visibility) and the student whose purchase was
+  // refunded (Decision 42 — "Refund issued → Student"). Both best-effort.
+  const refundData = {
+    transactionId: String(txn._id),
+    reversalId: String(reversal._id),
+    studentId: txn.Student_ID
+  };
+  await notifyAdmins(lmsId, {
+    type: 'refund',
+    title: 'Refund issued',
+    message: `A transaction of ${txn.Currency} ${txn.amountSpent} was refunded.`,
+    data: refundData
+  });
+  await tryNotifyStudent({
+    recipientStudentId: txn.Student_ID,
+    lmsId,
+    type: 'refund',
+    title: 'Refund issued',
+    message: `Your payment of ${txn.Currency} ${txn.amountSpent} has been refunded. Access granted by this purchase was revoked.`,
+    data: { ...refundData, link: '/orders' }
+  });
 
   return {
     transactionId: String(txn._id),

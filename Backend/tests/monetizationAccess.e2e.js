@@ -58,7 +58,7 @@ const run = async () => {
     const id = new mongoose.Types.ObjectId();
     lmsId = id;
     await LmsConfiguration.create({
-      _id: id, LMS_ID: id, LMS_Domain: domain, LMS_Name: 'E2E Mon', Currency: 'USD',
+      _id: id, LMS_ID: id, subdomain: domain, LMS_Name: 'E2E Mon', Currency: 'USD',
       Meta_Data: { commerce: { enabled: true } }
     });
     const admin = await Admin.create({

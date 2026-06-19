@@ -105,14 +105,29 @@ const changeMemberRole = async (adminId, lmsId, memberAdminId, roleId) => {
     throw createError(400, "The owner's role cannot be changed — transfer ownership instead");
   }
 
+  let roleName = null;
   if (roleId) {
     const role = await findRoleById(roleId);
     if (!role || String(role.LMS_ID) !== String(lmsId)) {
       throw createError(400, 'The selected role does not belong to this LMS');
     }
+    roleName = role.Role_Name;
   }
 
   await updateMembership(memberAdminId, lmsId, { Role_ID: roleId || null });
+
+  // Notify the member their role/permissions changed (Decision 42 — D31).
+  await notify({
+    recipientAdminId: member._id,
+    lmsId,
+    type: 'role_changed',
+    title: 'Your role changed',
+    message: roleName
+      ? `Your role in ${await lmsNameOf(lmsId)} was changed to ${roleName}.`
+      : `Your role in ${await lmsNameOf(lmsId)} was cleared.`,
+    data: { lmsId, roleId: roleId || null, roleName, link: '/dashboard' }
+  });
+
   return { ok: true };
 };
 

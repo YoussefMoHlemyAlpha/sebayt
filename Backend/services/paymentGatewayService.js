@@ -2,12 +2,15 @@ const createError = require('http-errors');
 const { requirePermission } = require('./accessService');
 const {
   findAllPaymentGateways,
-  findPaymentGatewayByName
+  findPaymentGatewayByName,
+  findPaymentGatewayById
 } = require('../models/paymentGateway');
 const {
   findClientPaymentGatewaysByLms,
+  findClientPaymentGatewayByLmsAndType,
   upsertClientPaymentGateway,
-  findActiveGatewaysByLms
+  findActiveGatewaysByLms,
+  ClientPaymentGateway
 } = require('../models/clientPaymentGateway');
 const { encrypt, decrypt, maskCredentials } = require('../utils/encryption');
 const { validateCredentials: validateViaFactory } = require('./paymentGateways');
@@ -74,7 +77,6 @@ const configureGateway = async (adminId, lmsId, data) => {
 
   // --- Merge with existing credentials if any ---
   let mergedCredentials = { ...credentials };
-  const { findClientPaymentGatewayByLmsAndType } = require('../models/clientPaymentGateway');
   const existingConfig = await findClientPaymentGatewayByLmsAndType(lmsId, gatewayType);
   
   if (existingConfig && existingConfig.credentials) {
@@ -101,8 +103,10 @@ const configureGateway = async (adminId, lmsId, data) => {
   const encryptedCredentials = encrypt(mergedCredentials);
 
   // Upsert — if a config already exists for this LMS + gateway type, update it.
+  // Store the stable catalog _id alongside the denormalized name (Decision 40).
   const clientGateway = await upsertClientPaymentGateway(lmsId, gatewayType, {
     LMS_ID: lmsId,
+    PaymentGateway_ID: seedGateway._id,
     GatewayType: gatewayType,
     isActive: true,
     credentials: encryptedCredentials
@@ -152,15 +156,23 @@ const getConfiguredGateways = async (adminId, lmsId) => {
 
 /**
  * Get active gateways for student checkout (no credentials exposed).
+ * The catalog is joined by `PaymentGateway_ID` (Decision 40), falling back to
+ * the legacy name match for any not-yet-migrated rows. Returns the client
+ * gateway `id` (what the storefront sends back at checkout) plus the display
+ * name + logo (Decision 38 — picker shows logo + label).
  */
 const getActiveGatewaysForCheckout = async (lmsId) => {
   const clientGateways = await findActiveGatewaysByLms(lmsId);
   const seedGateways = await findAllPaymentGateways();
-  const seedMap = new Map(seedGateways.map((g) => [g.Name, g]));
+  const byId = new Map(seedGateways.map((g) => [String(g._id), g]));
+  const byName = new Map(seedGateways.map((g) => [g.Name, g]));
 
   return clientGateways.map((g) => {
-    const seed = seedMap.get(g.GatewayType);
+    const seed =
+      (g.PaymentGateway_ID && byId.get(String(g.PaymentGateway_ID))) || byName.get(g.GatewayType);
     return {
+      id: String(g._id),
+      paymentGatewayId: seed ? String(seed._id) : null,
       gatewayType: g.GatewayType,
       name: seed ? seed.Name : g.GatewayType,
       logo: seed ? seed.Logo : null
@@ -168,20 +180,54 @@ const getActiveGatewaysForCheckout = async (lmsId) => {
   });
 };
 
+/**
+ * Resolve the active ClientPaymentGateway a checkout should charge (Decision
+ * 38/40). Prefers the stable `gatewayId` (client gateway _id) the storefront
+ * sends; falls back to a `gatewayType` name match for back-compat. Throws 400
+ * if no matching active gateway exists.
+ */
+const resolveActiveGateway = async (lmsId, { gatewayId, gatewayType } = {}) => {
+  const active = await findActiveGatewaysByLms(lmsId);
 
+  let selected = null;
+  if (gatewayId) {
+    selected = active.find((g) => String(g._id) === String(gatewayId));
+  }
+  if (!selected && gatewayType) {
+    selected = active.find((g) => g.GatewayType === gatewayType);
+  }
+
+  if (!selected) {
+    throw createError(400, 'The selected payment method is not available for this academy');
+  }
+  return selected;
+};
 
 const toggleClientGateway = async (adminId, lmsId, gatewayId, isActive) => {
   if (!lmsId) throw createError(400, 'lmsId is required');
   await requirePermission(adminId, lmsId, 'manage_payments');
 
-  const { ClientPaymentGateway } = require('../models/clientPaymentGateway');
-  const gateway = await ClientPaymentGateway.findOneAndUpdate(
-    { _id: gatewayId, LMS_ID: lmsId },
-    { isActive: !!isActive },
-    { new: true }
-  );
-
+  const gateway = await ClientPaymentGateway.findOne({ _id: gatewayId, LMS_ID: lmsId });
   if (!gateway) throw createError(404, 'Configured gateway not found');
+
+  // Decision 38: re-validate stored credentials before (re)activating, so a
+  // student is never offered a gateway whose credentials no longer work.
+  if (isActive) {
+    let credentials;
+    try {
+      credentials = decrypt(gateway.credentials);
+    } catch {
+      throw createError(400, 'Stored credentials could not be read — re-enter them before activating');
+    }
+    const isValid = await validateViaFactory(gateway.GatewayType, credentials);
+    if (!isValid) {
+      throw createError(400, 'Credential validation failed — update the credentials before activating');
+    }
+  }
+
+  gateway.isActive = !!isActive;
+  await gateway.save();
+
   return { id: gateway._id, isActive: gateway.isActive };
 };
 
@@ -190,5 +236,6 @@ module.exports = {
   configureGateway,
   getConfiguredGateways,
   getActiveGatewaysForCheckout,
+  resolveActiveGateway,
   toggleClientGateway
 };

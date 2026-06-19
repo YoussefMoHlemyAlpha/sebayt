@@ -32,8 +32,13 @@ const findPaymentGatewayByName = async (name) => {
   return PaymentGateway.findOne({ Name: name });
 };
 
+const findPaymentGatewayById = async (id) => {
+  return PaymentGateway.findById(id);
+};
+
 module.exports = {
   PaymentGateway,
   findAllPaymentGateways,
-  findPaymentGatewayByName
+  findPaymentGatewayByName,
+  findPaymentGatewayById
 };

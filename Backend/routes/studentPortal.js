@@ -57,10 +57,20 @@ const {
 const { resolveLmsByDomain } = require('../services/studentService');
 const { handleStudentUpload } = require('../utils/upload');
 
+// Student notification center (Feature 9 — Decisions 41–43)
+const {
+  listStudentNotifications,
+  studentUnreadCount,
+  markStudentRead,
+  markAllStudentRead,
+  dismissStudent
+} = require('../services/notificationService');
+
 // Learning (course player, quiz taking) + certificates
 const {
   listMyCourses,
   getCourseForLearning,
+  getSectionContentUrl,
   updateSectionProgress,
   startQuizAttempt,
   submitQuizAttempt,
@@ -498,6 +508,65 @@ router.get('/me/certificates', requireStudentAuth, async (req, res, next) => {
   }
 });
 
+// ────────────────────────────────────────────
+// Student notification center (Feature 9 — Decisions 41–43)
+// ────────────────────────────────────────────
+
+// GET /api/lms/:domain/me/notifications — this student's notifications
+router.get('/me/notifications', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listStudentNotifications(req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/lms/:domain/me/notifications/unread-count
+router.get('/me/notifications/unread-count', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await studentUnreadCount(req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/me/notifications/read-all
+router.post('/me/notifications/read-all', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await markAllStudentRead(req.studentId, req.lmsId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/me/notifications/:id/read
+router.post('/me/notifications/:id/read', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await markStudentRead(req.studentId, req.params.id);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/lms/:domain/me/notifications/:id — dismiss
+router.delete('/me/notifications/:id', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await dismissStudent(req.studentId, req.params.id);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/lms/:domain/verify/:serial — public certificate verification (Decision 28)
 router.get('/verify/:serial', async (req, res, next) => {
   try {
@@ -531,6 +600,27 @@ router.get('/courses/:courseId/learn', requireStudentAuth, async (req, res, next
     next(error);
   }
 });
+
+// GET /api/lms/:domain/courses/:courseId/sections/:sectionId/content-url
+// Decision 44 — refresh a section's signed content URL (mid-playback expiry).
+router.get(
+  '/courses/:courseId/sections/:sectionId/content-url',
+  requireStudentAuth,
+  async (req, res, next) => {
+    try {
+      const data = await getSectionContentUrl(
+        req.lmsId,
+        req.studentId,
+        req.params.courseId,
+        req.params.sectionId
+      );
+
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // POST /api/lms/:domain/courses/:courseId/sections/:sectionId/progress
 router.post(

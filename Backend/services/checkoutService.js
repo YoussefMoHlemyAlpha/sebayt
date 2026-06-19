@@ -3,8 +3,11 @@ const { findMonetizationPlansByIds, findMonetizationPlanById } = require('../mod
 const { createStudentTransactions } = require('../models/studentTransaction');
 const { createEnrollment } = require('../models/enrollment');
 const { findLmsConfigurationById } = require('../models/lmsConfiguration');
-const { findActiveGatewaysByLms } = require('../models/clientPaymentGateway');
-const { getAdapter } = require('./paymentGateways');
+const { getAdapterForClientGateway } = require('./paymentGateways');
+const {
+  resolveActiveGateway,
+  getActiveGatewaysForCheckout
+} = require('./paymentGatewayService');
 const { validateAndCalculateDiscount } = require('./couponService');
 const { resolveExpiresAt } = require('./commerceService');
 
@@ -53,17 +56,17 @@ const setIdempotent = (key, value) => {
  *
  * @param {string} studentId - Student Mongo ID.
  * @param {string} lmsId - Tenant LMS ID.
- * @param {object} payload - { items: [{ monetizationPlanId }], couponName, gatewayType, idempotencyKey }
+ * @param {object} payload - { items: [{ monetizationPlanId }], couponName, gatewayId|gatewayType, idempotencyKey }
  */
 const processCheckout = async (studentId, lmsId, payload) => {
-  const { items, couponName, gatewayType, idempotencyKey } = payload || {};
+  const { items, couponName, gatewayId, gatewayType, idempotencyKey } = payload || {};
 
   if (!Array.isArray(items) || items.length === 0) {
     throw createError(400, 'Cart must contain at least one item');
   }
 
-  if (!gatewayType) {
-    throw createError(400, 'gatewayType is required');
+  if (!gatewayId && !gatewayType) {
+    throw createError(400, 'A payment method is required');
   }
 
   if (!idempotencyKey) {
@@ -134,15 +137,11 @@ const processCheckout = async (studentId, lmsId, payload) => {
   const lmsConfig = await findLmsConfigurationById(lmsId);
   const currency = (lmsConfig && lmsConfig.Currency) || 'USD';
 
-  // 6. Verify the gateway is active for this tenant.
-  const activeGateways = await findActiveGatewaysByLms(lmsId);
-  const selectedGateway = activeGateways.find((g) => g.GatewayType === gatewayType);
-  if (!selectedGateway) {
-    throw createError(400, `Payment gateway "${gatewayType}" is not active for this LMS`);
-  }
+  // 6. Resolve the active gateway by id (Decision 40), name as fallback.
+  const selectedGateway = await resolveActiveGateway(lmsId, { gatewayId, gatewayType });
 
-  // 7. Charge via the gateway factory (single charge for the entire cart).
-  const adapter = await getAdapter(lmsId, gatewayType);
+  // 7. Charge via the resolved gateway (single charge for the entire cart).
+  const adapter = await getAdapterForClientGateway(selectedGateway);
   const chargeResult = await adapter.charge(totalCharge, currency, {
     studentId,
     lmsId,
@@ -159,7 +158,8 @@ const processCheckout = async (studentId, lmsId, payload) => {
     monetizationPlanID: item.plan._id,
     amountSpent: finalAmounts[index],
     Currency: currency,
-    GatewayType: gatewayType,
+    GatewayType: selectedGateway.GatewayType,
+    PaymentGateway_ID: selectedGateway.PaymentGateway_ID,
     GatewayTransactionID: gatewayTransactionId,
     DateandTime: now,
     Coupon_ID: couponId, // null if no coupon applied
@@ -218,15 +218,11 @@ const processCheckout = async (studentId, lmsId, payload) => {
 };
 
 /**
- * List active payment gateways for student checkout UI.
- * Returns only Name + Logo — no credentials.
+ * List active payment gateways for student checkout UI (id + name + logo, no
+ * credentials). Delegates to the canonical resolver (Decision 38/40).
  */
 const getCheckoutGateways = async (lmsId) => {
-  const gateways = await findActiveGatewaysByLms(lmsId);
-  return gateways.map((g) => ({
-    gatewayType: g.GatewayType,
-    // Logo is resolved from the seed PaymentGateway collection at the route level if needed.
-  }));
+  return getActiveGatewaysForCheckout(lmsId);
 };
 
 module.exports = {

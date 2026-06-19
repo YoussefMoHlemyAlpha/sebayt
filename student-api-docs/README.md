@@ -28,6 +28,14 @@ This directory contains the documentation for all API routes that read or write 
 - **POST / GET** `/api/monetization-plans` - Create, list, and fetch monetization plans.
 - **GET** `/api/extension-requests` - List all extension requests for an LMS.
 
+### 4. [Notifications](notifications.md)
+*In-app notification center for the authenticated student (Feature 9).*
+- **GET** `/api/lms/:domain/me/notifications` - List the student's recent notifications.
+- **GET** `/api/lms/:domain/me/notifications/unread-count` - Unread count for the student.
+- **POST** `/api/lms/:domain/me/notifications/:id/read` - Mark one notification read.
+- **POST** `/api/lms/:domain/me/notifications/read-all` - Mark all read.
+- **DELETE** `/api/lms/:domain/me/notifications/:id` - Dismiss (delete) one notification.
+
 ---
 
 ## ⚠️ Needs Reconciliation

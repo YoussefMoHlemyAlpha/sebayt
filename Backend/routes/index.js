@@ -21,6 +21,7 @@ router.use('/questions', require('./questions'));
 router.use('/quiz-submissions', require('./quizSubmissions'));
 router.use('/certificate-templates', require('./certificateTemplates'));
 router.use('/mediafiles', require('./mediaFiles'));
+router.use('/content', require('./content'));
 router.use('/issued-certificates', require('./issuedCertificates'));
 router.use('/monetization-plans', require('./monetizationPlans'));
 router.use('/enrollments', require('./enrollments'));

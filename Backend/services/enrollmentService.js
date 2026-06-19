@@ -2,6 +2,7 @@ const createError = require('http-errors');
 const { requirePermission } = require('./accessService');
 const { createEnrollment, findEnrollmentsByLms } = require('../models/enrollment');
 const { verifyAssetOwnership, resolveExpiresAt } = require('./commerceService');
+const { tryNotifyStudent } = require('./notificationService');
 
 /**
  * Shared core logic for building and saving an Enrollment document.
@@ -95,6 +96,23 @@ const manualEnroll = async (adminId, lmsId, data) => {
     expiresAt,
     'manual'
   );
+
+  // Notify the student they were granted access (Decision 42 — "Manual enrollment → Student").
+  const accessLabel = assetType === 'Platform' ? 'platform access' : `a ${assetType.toLowerCase()}`;
+  await tryNotifyStudent({
+    recipientStudentId: studentId,
+    lmsId,
+    type: 'manual_enrollment',
+    title: 'New access granted',
+    message: `You've been enrolled in ${accessLabel}.${enrollment.Expires_At ? '' : ' This is lifetime access.'}`,
+    data: {
+      enrollmentId: String(enrollment._id),
+      assetType,
+      assetId: assetId ? String(assetId) : null,
+      expiresAt: enrollment.Expires_At,
+      link: '/learn'
+    }
+  });
 
   return serializeEnrollment(enrollment);
 };

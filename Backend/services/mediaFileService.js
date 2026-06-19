@@ -8,7 +8,10 @@ const {
   updateMediaFile,
   deleteMediaFile
 } = require('../models/mediaFileModel');
+const { findCoursesReferencingResource } = require('../models/courseModel');
 const { getMembershipContext, requirePermission } = require('./accessService');
+const { saveProtectedUpload, removeProtected } = require('../utils/storage');
+const { signContentUrl } = require('../utils/signedContentUrl');
 
 const MIME_TO_FILE_TYPE = {
   'video/mp4': 'Video',
@@ -156,13 +159,15 @@ const createMediaFileFromUpload = async (adminId, lmsId, file, title) => {
 
   await requirePermission(adminId, lmsId, 'manage_courses');
 
-  const fileUrl = `/uploads/${file.filename}`;
+  // Decision 44 — uploaded course media is protected: move it out of the public
+  // /uploads dir into protected storage and store the bare key.
+  const fileKey = saveProtectedUpload(file);
   const mediaTitle = String(title || file.originalname || 'Untitled media file').trim();
 
   const mediaFile = await createMediaFile({
     LMS_ID: lmsId,
     Title: mediaTitle,
-    File_URL: fileUrl,
+    File_URL: fileKey,
     File_Type: resolveFileType(undefined, file.mimetype),
     Size_MB: Number((file.size / (1024 * 1024)).toFixed(4))
   });
@@ -196,6 +201,25 @@ const updateMediaFileForLms = async (adminId, lmsId, mediaFileId, payload) => {
   return serializeMediaFile(updated);
 };
 
+// Decision 44 — a short-lived signed URL so an admin can preview/download a
+// protected media file from the library without the public path.
+const getMediaPreviewUrl = async (adminId, lmsId, mediaFileId) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+
+  assertValidObjectId(mediaFileId, 'Media file id');
+  await getMembershipContext(adminId, lmsId);
+
+  const mediaFile = await findMediaFileById(lmsId, mediaFileId);
+  if (!mediaFile) {
+    throw createError(404, 'Media file was not found');
+  }
+
+  const signed = signContentUrl('media', mediaFile._id);
+  return { url: signed.url, fileType: mediaFile.File_Type, expiresAt: signed.expiresAt };
+};
+
 const deleteMediaFileForLms = async (adminId, lmsId, mediaFileId) => {
   if (!lmsId) {
     throw createError(400, 'lmsId is required');
@@ -204,11 +228,38 @@ const deleteMediaFileForLms = async (adminId, lmsId, mediaFileId) => {
   assertValidObjectId(mediaFileId, 'Media file id');
   await requirePermission(adminId, lmsId, 'manage_courses');
 
-  const deleted = await deleteMediaFile(lmsId, mediaFileId);
+  const existing = await findMediaFileById(lmsId, mediaFileId);
+  if (!existing) {
+    throw createError(404, 'Media file was not found');
+  }
 
+  // Decision 46 — block deletion of media still referenced by a course section,
+  // returning the usage so the admin can reassign/remove first.
+  const referencing = await findCoursesReferencingResource(lmsId, mediaFileId);
+  if (referencing.length > 0) {
+    const usage = referencing.map((course) => ({
+      courseId: String(course._id),
+      courseTitle: course.Title,
+      sections: (course.Sections || [])
+        .filter((s) => String(s.Resource_ID) === String(mediaFileId))
+        .map((s) => s.Section_Title)
+    }));
+    const sectionCount = usage.reduce((sum, u) => sum + u.sections.length, 0);
+    const error = createError(
+      409,
+      `This media is used in ${sectionCount} section${sectionCount === 1 ? '' : 's'} across ${usage.length} course${usage.length === 1 ? '' : 's'}. Reassign or remove it there first.`
+    );
+    error.usage = usage;
+    throw error;
+  }
+
+  const deleted = await deleteMediaFile(lmsId, mediaFileId);
   if (!deleted) {
     throw createError(404, 'Media file was not found');
   }
+
+  // Clean up the underlying file (protected or legacy public).
+  removeProtected(deleted.File_URL);
 
   return { id: deleted._id };
 };
@@ -219,6 +270,7 @@ module.exports = {
   createMediaFileForLms,
   createMediaFileFromUpload,
   updateMediaFileForLms,
+  getMediaPreviewUrl,
   deleteMediaFileForLms,
   resolveFileType
 };

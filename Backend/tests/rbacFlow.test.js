@@ -51,7 +51,7 @@ const membershipOf = (admin, lmsId) =>
   (admin.Membership || []).find((m) => String(m.LMS_ID) === String(lmsId));
 
 const makeLms = async () => {
-  const lms = await LmsConfiguration.create({ LMS_Name: 'Test Academy', LMS_Domain: `t${Date.now()}` });
+  const lms = await LmsConfiguration.create({ LMS_Name: 'Test Academy', subdomain: `t${Date.now()}` });
   return lms.LMS_ID || lms._id;
 };
 

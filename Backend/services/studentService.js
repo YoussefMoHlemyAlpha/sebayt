@@ -9,7 +9,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const createError = require('http-errors');
-const { findLmsConfigurationByDomain } = require('../models/lmsConfiguration');
+const { findLmsConfigurationByDomain, resolveDomainMatch } = require('../models/lmsConfiguration');
 const { findCategoriesByLMS } = require('../models/category');
 const { findCoursesByLMS, findPublishedCoursesByLMS } = require('../models/courseModel');
 const { findInstructorsByLMS } = require('../models/instructor');
@@ -115,7 +115,12 @@ const computeProfileCompletion = (student, lms) => {
  * basic info without authentication. Never expose secrets or internal config.
  */
 const getPublicLmsProfile = async (domain) => {
-  const lms = await resolveLmsByDomain(domain);
+  // Resolve with HOW it matched so the storefront can redirect old (in-grace)
+  // subdomains to the canonical one (Decision 48).
+  const { lms, via } = await resolveDomainMatch(domain);
+  if (!lms) {
+    throw createError(404, 'LMS not found for this domain');
+  }
   const commerceEnabled = isCommerceEnabled(lms);
   const [categories, courses, instructors, bundles, plans] = await Promise.all([
     findCategoriesByLMS(lms.LMS_ID),
@@ -171,7 +176,16 @@ const getPublicLmsProfile = async (domain) => {
   return {
     lmsId: lms.LMS_ID,
     name: lms.LMS_Name,
-    domain: lms.LMS_Domain,
+    subdomain: lms.subdomain,
+    // Back-compat alias (== subdomain).
+    domain: lms.subdomain,
+    customDomains: (lms.customDomains || [])
+      .filter((d) => d.status === 'verified')
+      .map((d) => d.domain),
+    // Decision 48 — when resolved via an in-grace previous subdomain, the
+    // storefront should redirect to the canonical subdomain.
+    resolvedVia: via,
+    canonicalSubdomain: lms.subdomain,
     logo: lms.Logo || null,
     currency: lms.Currency || 'USD',
     commerceEnabled,
