@@ -1,0 +1,11 @@
+opencv-python
+transformers
+torch
+accelerate
+requests
+numpy
+Pillow
+datasets
+soundfile
+faiss-cpu
+sentence-transformers

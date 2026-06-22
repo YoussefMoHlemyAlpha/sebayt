@@ -1,0 +1,238 @@
+{
+  "clip_index": [
+    {
+      "clip_id": 0,
+      "path": "temp_clips\\clip_0000.mp4",
+      "caption": "The video clip presents a 30-second presentation by Cedric Clyburn, Developer Advocate at Red Hat, discussing challenges and use cases for large language models (LLMs) within the context of IBM Technology. The frames display terms such as \u201cLLM CHALLENGES,\u201d \u201cRETRIEVAL AUGMENTED GENERATION (RAG),\u201d and \u201cFINE TUNING,\u201d while the audio transcript explains how RAG and fine-tuning address LLM limitations (e.g., answering factual questions like the Euro-2020 World Championship winner). **No scientific entities related to antigravity, superconductors, magnets, or vacuum chambers are present**, and no physics experiments or actions involving these topics occur\u2014this clip is strictly focused on AI methodologies and their applications.",
+      "transcript": " Let's talk about RAG versus fine-tuning. Now, they're both powerful ways to enhance the capabilities of large language models, but today, you're going to learn about their strengths, their use cases, and how you can choose between them. So one of the biggest issues with dealing with generative AI right now is, one, enhancing the models, but also two, dealing with their limitations. For example, I just recently asked my favorite LLM a simple question, who won the Euro-2020 World Championship? And while this might seem like a simple query for my model,",
+      "frames": [
+        "temp_frames\\frame_clip_0000_0.jpg",
+        "temp_frames\\frame_clip_0000_195.jpg",
+        "temp_frames\\frame_clip_0000_391.jpg",
+        "temp_frames\\frame_clip_0000_586.jpg",
+        "temp_frames\\frame_clip_0000_782.jpg"
+      ]
+    },
+    {
+      "clip_id": 1,
+      "path": "temp_clips\\clip_0001.mp4",
+      "caption": "In the 30-second video clip, a presenter discusses challenges and solutions in large language model (LLM) customization, with dynamic on-screen text highlighting key terms: \"LLM CHALLENGES\" (noting issues like data specificity and model generalism), \"USE CASES,\" and \"RETRIEVAL AUGMENTED GENERATION (RAG)\" alongside \"FINE TUNING.\" The audio transcript elaborates that foundational LLMs lack domain-specific knowledge, and techniques such as RAG (leveraging external data for precise responses) and fine-tuning (tailoring models to enterprise requirements) are critical to address these gaps. The presenter\u2019s gestures and evolving visual cues\u2014e.g., emphasizing \"SPECIAL\" under \"LLM CHALLENGES\"\u2014illustrate the transition from identifying limitations to proposing AI adaptation strategies via data-driven methods, though the video centers on AI concepts rather than physical science entities.",
+      "transcript": " Well, there's a slight issue because the model wasn't trained on that specific information. It can't give me an accurate or up-to-date answer. At the same time, these popular models are very generalistic. And so how do we think about specializing them for specific use cases and adapt them in enterprise applications? Because your data is one of the most important things that you can work with. And in the field of AI, using techniques such as rag or fine-tuning will allow you to supercharge the capabilities that your application delivers.",
+      "frames": [
+        "temp_frames\\frame_clip_0001_0.jpg",
+        "temp_frames\\frame_clip_0001_224.jpg",
+        "temp_frames\\frame_clip_0001_448.jpg",
+        "temp_frames\\frame_clip_0001_672.jpg",
+        "temp_frames\\frame_clip_0001_896.jpg"
+      ]
+    },
+    {
+      "clip_id": 2,
+      "path": "temp_clips\\clip_0002.mp4",
+      "caption": "The 30-second video clip features a presenter discussing Large Language Model (LLM) techniques, with on-screen text displaying key topics such as \u201cLLM CHALLENGES\u201d (accompanied by icons for model types, including a \u201cSPECIAL\u201d star mark) and \u201cUSE CASES\u201d on the left, while the right side highlights \u201cRETRIEVAL AUGMENTED GENERATION (RAG)\u201d and \u201cFINE TUNING.\u201d The audio transcript elaborates that RAG is a method to enhance LLM capabilities by retrieving external, up-to-date information to augment prompts, then generating responses using the augmented context\u2014illustrating its power in scenarios like explaining the Eurocup, where models lack contextual knowledge. No scientific entities related to antigravity, superconductors, or physics experiments are present; the clip exclusively focuses on AI model techniques, their applications, and challenges.",
+      "transcript": " We're going to learn about both of these techniques, the differences between them, and where you can start seeing and using them in. Let's get started. So let's begin with retrieval augmented generation, which is a way to increase the capabilities of a model through retrieving external and up-to-date information, augmenting the original prompt that was given to the model, and then generating a response back using that context and information. And this is really powerful because if we think back about that example of with the Eurocup, while the model didn't have the information in context to provide an answer,",
+      "frames": [
+        "temp_frames\\frame_clip_0002_0.jpg",
+        "temp_frames\\frame_clip_0002_211.jpg",
+        "temp_frames\\frame_clip_0002_422.jpg",
+        "temp_frames\\frame_clip_0002_633.jpg",
+        "temp_frames\\frame_clip_0002_845.jpg"
+      ]
+    },
+    {
+      "clip_id": 3,
+      "path": "temp_clips\\clip_0003.mp4",
+      "caption": "In a 30-second video clip, a presenter explains the limitations of Large Language Models (LLMs) and how Retrieval Augmented Generation (RAG) mitigates these issues. Standing before a blackboard displaying terms like \"LLM CHALLENGES,\" \"SPECIAL,\" and \"USE CASES,\" the presenter uses a marker to highlight concepts such as \"RETRIEVAL AUGMENTED GENERATION (RAG)\" and \"FINE TUNING.\" The audio transcript confirms that RAG resolves LLM hallucination problems by leveraging a corpus of information\u2014including data, PDFs, documents, and spreadsheets\u2014to retrieve contextually relevant content when answering queries, ensuring specialized knowledge is applied. The presenter\u2019s hand gestures and board annotations visually reinforce the explanation of how RAG utilizes external data to improve accuracy, aligning with the spoken content that RAG replaces incorrect responses with evidence-based answers.",
+      "transcript": " And this is one of the big limitations of LLMs, but this is mitigated in a way with RAG because now, instead of having an incorrect or possibly hallucinated answer, we're able to work with what's known as a corpus of information. So this could be data, this could be PDFs, documents, spreadsheets, things that are relevant to our specific organization or knowledge that we need to specialize in. So when the query comes in this time, we're working with what's known as a retriever that's able to pull the correct document",
+      "frames": [
+        "temp_frames\\frame_clip_0003_0.jpg",
+        "temp_frames\\frame_clip_0003_220.jpg",
+        "temp_frames\\frame_clip_0003_441.jpg",
+        "temp_frames\\frame_clip_0003_662.jpg",
+        "temp_frames\\frame_clip_0003_883.jpg"
+      ]
+    },
+    {
+      "clip_id": 4,
+      "path": "temp_clips\\clip_0004.mp4",
+      "caption": "The video clip features a presenter explaining Large Language Model (LLM) concepts against a dark background with animated text. Key visual elements include the left-side section labeled \u201cLLM CHALLENGES\u201d with icons representing document processing, human interaction, and \u201cSPECIAL\u201d content, and a right-side section highlighting \u201cRETRIEVAL AUGMENTED GENERATION (RAG)\u201d and \u201cFINE TUNING.\u201d The presenter gestures toward these terms, emphasizing their role in enhancing LLM capabilities. The accompanying audio explains that contextualized information\u2014such as passing prompts and original knowledge to the LLM\u2014leverages the model\u2019s pre-trained data and intuition to generate improved responses, particularly for proprietary content, without requiring retraining. This approach demonstrates the power of RAG and fine-tuning in augmenting LLMs\u2019 performance for specific use cases.",
+      "transcript": " and relative context to what the question is, and then pass that knowledge as well as the original prompt to a large language model. And with its intuition and pre-trained data, it's able to give us a response back based on that contextualized information, which is really, really powerful because we can start to see that we can get better responses back from a model with our proprietary and confidential information without needing to do any retraining on the model. And this is a great and popular way to enhance the capabilities of a model.",
+      "frames": [
+        "temp_frames\\frame_clip_0004_0.jpg",
+        "temp_frames\\frame_clip_0004_193.jpg",
+        "temp_frames\\frame_clip_0004_386.jpg",
+        "temp_frames\\frame_clip_0004_579.jpg",
+        "temp_frames\\frame_clip_0004_772.jpg"
+      ]
+    },
+    {
+      "clip_id": 5,
+      "path": "temp_clips\\clip_0005.mp4",
+      "caption": "The 30-second video features a presenter explaining Large Language Model (LLM) fine-tuning techniques against a dark backdrop with illuminated text labels, including \"LLM CHALLENGES,\" \"USE CASES,\" \"RETRIEVAL AUGMENTED GENERATION (RAG),\" and \"FINE TUNING.\" The presenter gestures to emphasize concepts, while the audio transcript details the process\n\nWait, the previous attempts were getting messy. Let's focus on what's clear:\n\n- Visual: Dark background with text labels: \"LLM CHALLENGES\" (icons: document, graph, LLM), \"USE CASES\", \"RETRIEVAL AUGMENTED GENERATION (RAG)\" (icons: person, database, LLM), \"FINE TUNING\" (with \"LLM\" below).\n\n- Audio: Fine-tuning = using labeled data to customize LLM for specific use cases (e.g., communication style).\n\n- Task focus (physics) is irrelevant here.\n\nSo, a concise, accurate paragraph:\n\nThe video depicts a presenter explaining Large Language Model (LLM) fine-tuning techniques against a dark backdrop with animated text labels: \u201cLLM CHALLENGES,\u201d \u201cUSE CASES,\u201d \u201cRETRIEVAL AUGMENTED GENERATION (RAG),\u201d and \u201cFINE TUNING.\u201d The presenter gestures while the audio clarifies that fine-tuning adapts a foundational LLM through labeled domain-specific data to create specialized models for targeted applications\u2014such as tailored communication styles or organizational representations. Though the task\u2019s emphasis on physics-related entities does not align with the content, the clip centers on AI advancements, showcasing how LLMs are customized via data-driven methods for diverse use cases.",
+      "transcript": " without having to do any fine-tuning. So as the name implies, what this involves is taking a large language foundational model, but this time we're going to be specializing it in a certain domain or area. So we're working with labeled and targeted data that's going to be provided to the model. And when we do some processing, we'll have a specialized model for a specific use case, to talk in a certain style, to have a certain tone that could represent our organization or company. And so then when a model is query,",
+      "frames": [
+        "temp_frames\\frame_clip_0005_0.jpg",
+        "temp_frames\\frame_clip_0005_191.jpg",
+        "temp_frames\\frame_clip_0005_382.jpg",
+        "temp_frames\\frame_clip_0005_573.jpg",
+        "temp_frames\\frame_clip_0005_764.jpg"
+      ]
+    },
+    {
+      "clip_id": 6,
+      "path": "temp_clips\\clip_0006.mp4",
+      "caption": "In the 30-second video clip, a presenter stands before a dark backdrop with projected text outlining key concepts in Large Language Model (LLM) research, including \"LLM CHALLENGES,\" \"USE CASES,\" and technical approaches like \"RETRIEVAL AUGMENTED GENERATION (RAG)\" and \"FINE TUNING.\" The audio explains that fine-tuning \"bakes in context and intuition into the model\u2019s weights,\" embedding domain-specific accuracy directly into the model\u2019s architecture, while RAG supplements the model by integrating external data. The presenter emphasizes that both techniques enhance model performance, highlighting the distinction between intrinsic model refinement (via fine-tuning) and external data augmentation (via RAG).",
+      "transcript": " from a user or any other type of way, we'll have a response that gives the correct tone and output or specialty in a domain that we'd like to receive. And this is really important because what we're doing is essentially baking in this context and intuition into the model. And it's really important because this is now a part of the model's weights versus being supplemented on top with a technique like rag. Okay, so we understand how both of these techniques can enhance a model's accuracy",
+      "frames": [
+        "temp_frames\\frame_clip_0006_0.jpg",
+        "temp_frames\\frame_clip_0006_178.jpg",
+        "temp_frames\\frame_clip_0006_356.jpg",
+        "temp_frames\\frame_clip_0006_534.jpg",
+        "temp_frames\\frame_clip_0006_713.jpg"
+      ]
+    },
+    {
+      "clip_id": 7,
+      "path": "temp_clips\\clip_0007.mp4",
+      "caption": "In the 30-second video clip, a presenter discusses large language model (LLM) challenges, use cases, and techniques such as Retrieval Augmented Generation (RAG) and fine-tuning. Visual elements include a digital whiteboard with labeled sections: \u201cLLM CHALLENGES\u201d (accompanied by icons like a graph, numerical symbols, and a \u201cT\u201d symbol), \u201cSPECIAL\u201d (marked with a a.  \n(There seems to be a repetition in the user input, but I'll focus on the provided content.)\n\n**Corrected Output:**  \nThe 30-second video features a presenter explaining large language model (LLM) challenges and techniques like Retrieval Augmented Generation (RAG) and fine-tuning. On-screen visuals display labeled sections: \u201cLLM CHALLENGES\u201d (with icons like data graphs, numerical symbols, and a training-related \u201cT\u201d symbol), \u201cSPECIAL\u201d (marked by a star), and \u201cUSE CASES.\u201d The right side highlights \u201cRETRIEVAL AUGMENTED GENERATION (RAG)\u201d with database icons and \u201cFINE TUNING\u201d with training symbols. The audio elaborates on how RAG optimizes LLM performance by integrating dynamic data sources such as databases, ensuring models access up-to-date information, while emphasizing that tuning direction significantly impacts accuracy, computational costs, and model output.",
+      "transcript": " output and performance. But let's take a look at their strengths and weaknesses and some common use cases because of the direction that you go in can greatly affect a model's performance, its accuracy, outputs, compute costs, and much, much more. So let's begin with retrieval augmented generation. And something that I want to point out here is that because we're working with a corpus of information and data, this is perfect for dynamic data sources such as databases and other data repositories where we want to continuously pull information and have that up to date for the model to use and",
+      "frames": [
+        "temp_frames\\frame_clip_0007_0.jpg",
+        "temp_frames\\frame_clip_0007_206.jpg",
+        "temp_frames\\frame_clip_0007_412.jpg",
+        "temp_frames\\frame_clip_0007_618.jpg",
+        "temp_frames\\frame_clip_0007_824.jpg"
+      ]
+    },
+    {
+      "clip_id": 8,
+      "path": "temp_clips\\clip_0008.mp4",
+      "caption": "The video clip presents a 30-second segment where a presenter discusses Large Language Model (LLM) advancements. Visual elements include a blackboard with key terms such as \"LLM CHALLENGES,\" \"RETRIEVAL AUGMENTED GENERATION (RAG),\" and \"FINE TUNING,\" alongside symbolic representations of data, context, and model training. The accompanying audio clarifies that retriever systems, by integrating context into prompts, reduce hallucinations and enhance transparency by providing source validation\u2014critical for building trust in AI systems. The presenter emphasizes the role of efficient retrieval mechanisms in selecting and utilizing relevant data, particularly in contexts requiring reliability. While the task\u2019s focus on scientific entities like antigravity or physics experiments is absent from the content, the clip centers on AI methodologies, highlighting RAG\u2019s utility for improving LLM performance and credibility.",
+      "transcript": " understand. And at the same time, because we're working with this retriever system and passing in the information as context in the prompt, well, that really helps with hallucinations and providing the sources for this information is really important in systems where we need trust and transparency when we're using AI. So this is fantastic, but let's also think about this whole system because having this efficient retrieval system is really important in how we select and pick the data that we want to provide in that limited",
+      "frames": [
+        "temp_frames\\frame_clip_0008_0.jpg",
+        "temp_frames\\frame_clip_0008_220.jpg",
+        "temp_frames\\frame_clip_0008_440.jpg",
+        "temp_frames\\frame_clip_0008_660.jpg",
+        "temp_frames\\frame_clip_0008_881.jpg"
+      ]
+    },
+    {
+      "clip_id": 9,
+      "path": "temp_clips\\clip_0009.mp4",
+      "caption": "In a 30-second video clip, a presenter discusses Large Language Model (LLM) methodologies, specifically Retrieval Augmented Generation (RAG) and fine-tuning. The visual framework displays terms such as \"LLM CHALLENGES,\" \"RETRIEVAL AUGMENTED GENERATION (RAG),\" and \"FINE TUNING\" alongside related icons (e.g., data symbols, source indicators) and bullet points. The audio explains that RAG supplements contextual information *without modifying the base model*, contrasting it with fine-tuning, which integrates context into the model\u2019s structure. The presenter emphasizes maintaining a context window and distinguishing these techniques, with visual aids reinforcing the technical distinctions between augmenting a model externally versus altering its internal parameters.",
+      "transcript": " context window. And so maintaining this is also something that you need to think about. And at the same time, what we're doing here in this system is effectively supplementing that information on top of the model. So we're not essentially enhancing the base model itself, we're just giving it the relative and contextual information it needs. Versus fine-tuning is a little bit different because we're actually baking in that context and intuition into the model. Well, we have greater influence in essentially how the model",
+      "frames": [
+        "temp_frames\\frame_clip_0009_0.jpg",
+        "temp_frames\\frame_clip_0009_217.jpg",
+        "temp_frames\\frame_clip_0009_435.jpg",
+        "temp_frames\\frame_clip_0009_653.jpg",
+        "temp_frames\\frame_clip_0009_871.jpg"
+      ]
+    },
+    {
+      "clip_id": 10,
+      "path": "temp_clips\\clip_0010.mp4",
+      "caption": "The 30-second video clip features a presenter discussing large language model (LLM) applications, with visual annotations on a blackboard highlighting terms like \"LLM CHALLENGES,\" \"USE CASES,\" \"RETRIEVAL AUGMENTED GENERATION (RAG),\" and \"FINE TUNING.\" The audio transcript elaborates on how fine-tuning enables LLMs to perform specialized tasks\u2014such as insurance adjustment and document summarization\u2014by embedding task-specific adaptations into the model\u2019s weights. This integration reduces inference costs, improves speed, and allows smaller prompt context windows. Visual markers like \"+DATA + SOURCE\" for RAG and \"+INFU, +SPEED\" for fine-tuning emphasize key technical optimizations, though the focus on scientific entities (e.g., superconductors, antigravity) mentioned in the task instructions does not align with the video\u2019s content, which centers exclusively on LLM deployment strategies.",
+      "transcript": " and reacts in different situations? Is it an insurance adjuster? Can it summarize documents? Whatever we want the model to do, we can essentially use fine-tuning in order to help with that process. And at the same time, because that is baked into the model's weights itself, well, that's really great for speed and inference costs and a variety of other factors that come to running models. So, for example, we can use smaller prompt context windows in order to get the responses that we want from the model. And as we begin to specialize these",
+      "frames": [
+        "temp_frames\\frame_clip_0010_0.jpg",
+        "temp_frames\\frame_clip_0010_192.jpg",
+        "temp_frames\\frame_clip_0010_385.jpg",
+        "temp_frames\\frame_clip_0010_577.jpg",
+        "temp_frames\\frame_clip_0010_770.jpg"
+      ]
+    },
+    {
+      "clip_id": 11,
+      "path": "temp_clips\\clip_0011.mp4",
+      "caption": "The 30-second video clip features a presenter discussing the challenges and use cases of Large Language Models (LLMs), supported by dynamic on-screen text and visual graphics. On the left side, \"LLM CHALLENGES\" is displayed alongside symbols such as \"SPECIAL\" and \"DATA,\" while the right side details \"RETRIEVAL AUGMENTED GENERATION (RAG)\" (noting benefits like +DATA + SOURCE and limitations like -RAG) and \"FINE TUNING\" (highlighting benefits +INF. +SPEED and the limitation -CUTOFF). The presenter\u2019s audio commentary explains that smaller models are advantageous for specific use cases but encounter cutoff issues after training, drawing parallels to the \"World Cup example,\" and emphasizes the trade-offs between efficiency, information access, and practical deployment. Although the task focuses on physics-related scientific entities, the video centers on AI methodologies, underscoring critical considerations for implementing LLMs in real-world applications.",
+      "transcript": " models, they can get smaller and smaller for our specific use case. So it's really great for running these specific specialized models in a variety of use cases. But at the same time, we have the same issue of cutoff. So up until the point where the model is trained, well, after that, we have no more additional information that we can give to the models. So the same issue that we had with the World Cup example. So both of these have their strengths and weaknesses, but let's actually see this in some examples and use cases here. So when you're thinking about choosing between rag and",
+      "frames": [
+        "temp_frames\\frame_clip_0011_0.jpg",
+        "temp_frames\\frame_clip_0011_192.jpg",
+        "temp_frames\\frame_clip_0011_384.jpg",
+        "temp_frames\\frame_clip_0011_576.jpg",
+        "temp_frames\\frame_clip_0011_769.jpg"
+      ]
+    },
+    {
+      "clip_id": 12,
+      "path": "temp_clips\\clip_0012.mp4",
+      "caption": "In a 30-second segment, a presenter discusses Large Language Model (LLM) challenges and use cases, with the blackboard displaying \"LLM CHALLENGES\" (marked with document, brain, and person icons), \"USE CASES,\" and detailed notes on \"RETRIEVAL AUGMENTED GENERATION (RAG)\" (emphasizing data + source retrieval) and \"FINE TUNING\" (noting influence and speed trade-offs). The audio transcript clarifies that RAG is ideal for AI applications requiring real-time, up-to-date information, such as product documentation chatbots, where continuous contextual updates are essential\u2014highlighting how data speed considerations (e.g., slow vs. fast-moving data) determine optimal deployment strategies. The presenter actively writes \"DATA: RAG\" and \"INFLU\" on the board to contextualize these technical concepts.",
+      "transcript": " on tuning, it's really important to consider your AI-enabled applications priorities and requirements. So, namely, this starts off with the data. Is the data that you're working with slow moving or is it fast? For example, if we need to use up-to-date external information and have that ready contextually every time we use a model, then this could be a great use case for RAG. For example, a product documentation chatbot where we can continually update the responses with up-to-date information. Now, at the same time, let's think about the",
+      "frames": [
+        "temp_frames\\frame_clip_0012_0.jpg",
+        "temp_frames\\frame_clip_0012_194.jpg",
+        "temp_frames\\frame_clip_0012_388.jpg",
+        "temp_frames\\frame_clip_0012_582.jpg",
+        "temp_frames\\frame_clip_0012_776.jpg"
+      ]
+    },
+    {
+      "clip_id": 13,
+      "path": "temp_clips\\clip_0013.mp4",
+      "caption": "The video presents a presenter explaining the challenges and applications of Large Language Models (LLMs) and Retrieval Augmented Generation (RAG) through visual notes on a blackboard. Key visual elements include annotations on LLM challenges (e.g., data requirements and special cases) and use cases for RAG, which emphasizes source transparency for information retrieval. The speaker details how fine-tuning enhances model performance for industry-specific tasks, such as legal document summarization, by adapting to tailored writing styles. While the focus statement mentions physics-related scientific entities, the video\u2019s content centers on AI concepts, with no references to superconductors, magnets, or antigravity phenomena. Instead, it highlights RAG\u2019s role in augmenting LLMs via external data and fine-tuning for domain-specific applications.",
+      "transcript": " industry that you might be in. Now, fine tuning is really powerful for specific industries that have nuances in their writing styles, terminology, vocabulary. And so, for example, if we have a legal document summarizer, well, this could be a perfect use case for fine tuning. Now, let's think about sources. This is really important right now in having transparency behind our models. And with RAG being able to provide the context and where the information came from is really, really great.",
+      "frames": [
+        "temp_frames\\frame_clip_0013_0.jpg",
+        "temp_frames\\frame_clip_0013_221.jpg",
+        "temp_frames\\frame_clip_0013_442.jpg",
+        "temp_frames\\frame_clip_0013_663.jpg",
+        "temp_frames\\frame_clip_0013_884.jpg"
+      ]
+    },
+    {
+      "clip_id": 14,
+      "path": "temp_clips\\clip_0014.mp4",
+      "caption": "The video clip features a presenter discussing Large Language Model (LLM) applications, with a blackboard detailing concepts such as Retrieval-Augmented Generation (RAG) and fine-tuning. The presenter elaborates on RAG\u2019s utility in sectors like retail, insurance, and specialized fields where contextual source information is essential for prompts, emphasizing the use of historical organizational data\u2014such as legal documents for a legal summarizer\u2014to train models. Visual elements include labeled sections on LLM challenges, use cases, and RAG\u2019s role in integrating data sources, reinforcing the audio\u2019s explanation of leveraging past data for model adaptation.",
+      "transcript": " could be a great use case again for that chatbot for retail, insurance, and a variety of other specialities where having that source and information in the context of the prompt is very important. But at the same time, we may have things such as past data in our organization that we can use to train a model. So let it be accustomed to the data that we're going to be working with. For example, again, that legal summarizer could have past data on different legal cases and documents that we feed it so that it understands the situation that's working.",
+      "frames": [
+        "temp_frames\\frame_clip_0014_0.jpg",
+        "temp_frames\\frame_clip_0014_220.jpg",
+        "temp_frames\\frame_clip_0014_441.jpg",
+        "temp_frames\\frame_clip_0014_662.jpg",
+        "temp_frames\\frame_clip_0014_883.jpg"
+      ]
+    },
+    {
+      "clip_id": 15,
+      "path": "temp_clips\\clip_0015.mp4",
+      "caption": "The 30-second video features a presenter explaining Large Language Model (LLM) challenges and practical applications, using on-screen text to illustrate key concepts. On the left, \"LLM CHALLENGES\" identifies dependencies like data, industry knowledge, and source limitations, while \"USE CASES\" details scenarios such as financial news reporting. The right side highlights \"Retrieval Augmented Generation (RAG)\" benefits (+DATA +SOURCE) and trade-offs (-CLOFF), alongside \"Fine Tuning\" advantages (+INFU, +SPEED, -CLOFF). The presenter gestures toward these visuals, emphasizing that combining RAG (for real-time data integration) and fine-tuning (for domain-specific expertise) optimizes LLM performance. For example, in financial news, RAG enables up-to-date information retrieval while fine-tuning adapts the model to industry lingo, yielding \u201cmore desirable outputs\u201d as confirmed by the audio transcript.",
+      "transcript": " and we have better, more desirable outputs. So this is cool, but I think the best situation is a combination of both of these methods. So let's say we have a financial news reporting service. Well, we could fine tune it to be native to the industry of finance and understand all the lingo there. We could also give it past data of financial records and let it understand how we work in that specific industry, but also be able to provide the most up-to-date sources for news and data and be able to provide",
+      "frames": [
+        "temp_frames\\frame_clip_0015_0.jpg",
+        "temp_frames\\frame_clip_0015_208.jpg",
+        "temp_frames\\frame_clip_0015_416.jpg",
+        "temp_frames\\frame_clip_0015_624.jpg",
+        "temp_frames\\frame_clip_0015_832.jpg"
+      ]
+    },
+    {
+      "clip_id": 16,
+      "path": "temp_clips\\clip_0016.mp4",
+      "caption": "The video features a presenter explaining concepts related to Large Language Model (LLM) challenges and applications, standing before a blackboard with handwritten notes detailing \"LLM CHALLENGES\" (including \"SPECIAL\" and \"LMA\"), \"USE CASES\" (with entries like \"DATA: RAG,\" \"INDUSTRY: FT,\" and \"SOURCES: RAG\"), and \"RETRIEVAL AUGMENTED GENERATION (RAG)\" alongside \"FINE TUNING.\" The presenter emphasizes that RAG and fine-tuning are complementary techniques: RAG retrieves up-to-date information from sources, while fine-tuning specializes models for specific domains. The audio transcript clarifies how combining these methods enhances user trust and transparency, enabling applications where users need accurate, context-aware responses. While the task\u2019s focus on antigravity/physics experiments is unrelated to the content, the video centers on AI/ML scientific entities, illustrating how RAG and fine-tuning address LLM limitations for real-world use cases.",
+      "transcript": " that with a level of confidence and transparency and trust to the end user who's making that decision and needs to know the source. And this is really where a combination of fine-tuning and RAG is so awesome because we can really build amazing applications, taking advantage of both RAG as a way to retrieve that information and have it up to date, but fine-tuning to specialize our data, but also specialize our model in a certain domain. So they're both wonderful techniques and they have their strengths, but the choice to use",
+      "frames": [
+        "temp_frames\\frame_clip_0016_0.jpg",
+        "temp_frames\\frame_clip_0016_207.jpg",
+        "temp_frames\\frame_clip_0016_415.jpg",
+        "temp_frames\\frame_clip_0016_622.jpg",
+        "temp_frames\\frame_clip_0016_830.jpg"
+      ]
+    },
+    {
+      "clip_id": 17,
+      "path": "temp_clips\\clip_0017.mp4",
+      "caption": "The video features a presenter discussing challenges and use cases for **Retrieval Augmented Generation (RAG)** and **fine-tuning** in large language models (LLMs), with whiteboard-style notes detailing technical considerations (e.g., data requirements, integrity metrics, and performance trade-offs like \"+INFU, +SPEED, -CROFF\"). The audio emphasizes adapting techniques to specific use cases and data sets, concluding with a call to action for viewer engagement. While the task focuses on physics-related scientific entities, the content centers on AI methodologies, with no physical experiments, antigravity phenomena, or relevant scientific entities present in the frames or audio. The video ends with an IBM branding screen, reinforcing the technical context of AI development.",
+      "transcript": " or a combination of both techniques is up to you in your specific use case and data. So, thank you so much for watching. As always, if you have any questions about fine-tuning, RAG, or all AI-related topics, let us know in the comment section below. Don't forget to like the video and subscribe to the channel for more content. Thanks so much for watching.",
+      "frames": [
+        "temp_frames\\frame_clip_0017_0.jpg",
+        "temp_frames\\frame_clip_0017_183.jpg",
+        "temp_frames\\frame_clip_0017_367.jpg",
+        "temp_frames\\frame_clip_0017_551.jpg",
+        "temp_frames\\frame_clip_0017_735.jpg"
+      ]
+    }
+  ]
+}

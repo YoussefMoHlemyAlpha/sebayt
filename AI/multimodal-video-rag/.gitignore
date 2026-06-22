@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# Virtual Environment
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+temp_clips/
+temp_frames/
+temp_audio/
+
+# Model cache
+.cache/
+*.safetensors
+
+# Data files (optional - uncomment if you don't want to commit these)
+# video_index.json
+# video_index.faiss
+# *.mp4
+# Videos/
+
+# Reports
+*_report.json
+hallucination_report.json
+word_hallucination_report.json
+advanced_hallucination_report.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# HuggingFace cache
+~/.cache/huggingface/

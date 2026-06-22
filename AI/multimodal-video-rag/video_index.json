@@ -1,0 +1,212 @@
+{
+  "clip_index": [
+    {
+      "clip_id": 0,
+      "path": "temp_clips\\clip_0000.mp4",
+      "caption": "The 30-second video clip presents a presentation on machine learning and deep learning concepts, with the speaker using a pizza analogy to illustrate the distinctions between the two. Visual frames display the text \u201cMACHINE LEARNING\u201d and \u201cDEEP LEARNING\u201d on a dark background, with a pizza illustration appearing alongside \u201cDEEP LEARNING\u201d to symbolize layered architecture. The accompanying audio explains the explanation through the metaphor of pizza, though no scientific entities related to antigravity or physics experiments are depicted or discussed, indicating the video\u2019s focus is educational and domain-specific to machine learning theory.",
+      "transcript": " Look, fair warning. If you're feeling a little hungry right now, you might want to pause this video and grab a snack before continuing, because I'm going to explain the difference between machine learning and deep learning by talking about pizza. Delicious, tasty pizza. Now, before we get to that, let's address the fundamental question here.",
+      "frames": [
+        "temp_frames\\frame_clip_0000_0.jpg",
+        "temp_frames\\frame_clip_0000_224.jpg",
+        "temp_frames\\frame_clip_0000_449.jpg",
+        "temp_frames\\frame_clip_0000_674.jpg",
+        "temp_frames\\frame_clip_0000_899.jpg"
+      ]
+    },
+    {
+      "clip_id": 1,
+      "path": "temp_clips\\clip_0001.mp4",
+      "caption": "The 30-second video clip features a presenter explaining the hierarchical relationship between artificial intelligence (AI), machine learning (ML), and deep learning, using visual text and hand-drawn diagrams on a black background. The frames display labels such as \"IBM Cloud,\" \"MACHINE LEARNING,\" and \"DEEP LEARNING,\" while the presenter draws a diagram showing \"AI\" at the top, with an arrow pointing to \"ML\" (machine learning) and a subsequent arrow leading to \"N-A-I\" (likely a mishearing or shorthand for a subfield like natural language processing). The audio transcript clarifies the structure: AI is the broadest category, machine learning is a subfield of AI, and deep learning is a subset of machine learning. Notably, the video contains no scientific entities related to antigravity, superconductors, magnets, or vacuum chambers\u2014its focus is entirely on the taxonomy of AI and its subfields, with no physics or antigravity-related content.",
+      "transcript": " What is the difference between these two terms? Well, put simply, deep learning is a subset of machine learning. Actually, the hierarchy goes like this. At the top, we have AI or artificial intelligence. Now, a subfield of AI is ML or machine learning. Beneath that, then we have N-A-I.",
+      "frames": [
+        "temp_frames\\frame_clip_0001_0.jpg",
+        "temp_frames\\frame_clip_0001_224.jpg",
+        "temp_frames\\frame_clip_0001_449.jpg",
+        "temp_frames\\frame_clip_0001_673.jpg",
+        "temp_frames\\frame_clip_0001_898.jpg"
+      ]
+    },
+    {
+      "clip_id": 2,
+      "path": "temp_clips\\clip_0002.mp4",
+      "caption": "The video clip features a presenter demonstrating a vertical flowchart on a blackboard that outlines the progression from artificial intelligence (AI) to machine learning (ML), neural networks (NN), and deep learning (DL), with \"IBM Cloud\" labeled at the top left. The presenter explains that neural networks form the core of deep learning algorithms (DL), while machine learning leverages structured, labeled data for predictions. Though the task emphasizes scientific entities related to antigravity or physics experiments, the video\u2019s content focuses exclusively on computational concepts: the flowchart visually connects AI \u2192 ML \u2192 NN \u2192 DL, highlighting IBM Cloud\u2019s role in these technologies, and the audio clarifies neural networks\u2019 foundational importance in DL and machine learning\u2019s reliance on labeled data. No physics-related entities or experiments are depicted.",
+      "transcript": " N or neural networks. And they make up the backbone of deep learning algorithms, DL. And here on the IBM Technology channel, we have a whole bunch of videos on these topics. You might want to consider subscribing. Now, machine learning algorithms leverage structured, labeled data to make predictions.",
+      "frames": [
+        "temp_frames\\frame_clip_0002_0.jpg",
+        "temp_frames\\frame_clip_0002_224.jpg",
+        "temp_frames\\frame_clip_0002_448.jpg",
+        "temp_frames\\frame_clip_0002_672.jpg",
+        "temp_frames\\frame_clip_0002_897.jpg"
+      ]
+    },
+    {
+      "clip_id": 3,
+      "path": "temp_clips\\clip_0003.mp4",
+      "caption": "The 30-second video clip features a presenter explaining machine learning concepts within the IBM Cloud framework, using a diagram to illustrate the progression from AI to machine learning (ML) to deep learning (DL). The accompanying audio transcript details the construction of a predictive model for determining whether to order pizza for dinner, specifying that X1 (a binary input) represents time savings from ordering out. Notably, the video contains no elements related to scientific entities (e.g., superconductors, magnets, vacuum chambers) or actions tied to antigravity or physics experiments; all content focuses on practical machine learning applications for decision-making, with no connection to physics-based research or phenomena.",
+      "transcript": " Let's build one, a model to determine whether we should order pizza for dinner. There are three main factors that influence that decision, so let's map those out as inputs. The first of those inputs will call X1. And X1 asks, will it save time by ordering out? We can say yes with a 1 or no with a 0. Yes, it will, so X1.",
+      "frames": [
+        "temp_frames\\frame_clip_0003_0.jpg",
+        "temp_frames\\frame_clip_0003_221.jpg",
+        "temp_frames\\frame_clip_0003_443.jpg",
+        "temp_frames\\frame_clip_0003_664.jpg",
+        "temp_frames\\frame_clip_0003_886.jpg"
+      ]
+    },
+    {
+      "clip_id": 4,
+      "path": "temp_clips\\clip_0004.mp4",
+      "caption": "The 30-second video clip depicts a machine learning lecture where a presenter explains a binary classification problem. On screen, a flowchart outlines the progression from AI to deep learning, while the presenter writes feature values: X1=1, X2=0, and X3=1. The audio transcript contextualizes these values\u2014X2=0 corresponds to not losing weight from ordering pizza with all toppings, and X3=1 indicates money savings due to a coupon for free pizza. The presenter demonstrates how machine learning models process binary inputs (1s and 0s) to predict outcomes, using relatable examples like pizza ordering to illustrate the practical application of classification in real-world scenarios. While the task focused on antigravity or physics experiments, the video centers on machine learning as a scientific discipline, emphasizing feature representation and predictive modeling.",
+      "transcript": " That equals 1. Now x2, that input says, will I lose weight by ordering pizza? That's a zero. I'm ordering all the toppings. And x3, will it save me money? Actually, I have a coupon for a free pizza today, so that's a 1. Now, look, these binary responses, ones and zeros, I'm using them",
+      "frames": [
+        "temp_frames\\frame_clip_0004_0.jpg",
+        "temp_frames\\frame_clip_0004_200.jpg",
+        "temp_frames\\frame_clip_0004_401.jpg",
+        "temp_frames\\frame_clip_0004_601.jpg",
+        "temp_frames\\frame_clip_0004_802.jpg"
+      ]
+    },
+    {
+      "clip_id": 5,
+      "path": "temp_clips\\clip_0005.mp4",
+      "caption": "",
+      "transcript": " for simplicity, but neurons in a network can represent values from, well, everything to everything. Negative infinity to positive infinity. With our inputs defined, we can assign weights to determine importance. Larger weights make a single inputs contribution to the output more significant compared to other inputs. Now, my threshold here is five. So let's weight each one of these.",
+      "frames": [
+        "temp_frames\\frame_clip_0005_0.jpg",
+        "temp_frames\\frame_clip_0005_179.jpg",
+        "temp_frames\\frame_clip_0005_359.jpg",
+        "temp_frames\\frame_clip_0005_538.jpg",
+        "temp_frames\\frame_clip_0005_718.jpg"
+      ]
+    },
+    {
+      "clip_id": 6,
+      "path": "temp_clips\\clip_0006.mp4",
+      "caption": "The video depicts a presenter discussing machine learning concepts, with a blackboard displaying \"IBM Cloud,\" \"MACHINE LEARNING,\" and \"DEEP LEARNING.\" The left side features a vertical diagram illustrating a flow from \"A1\" to \"ML\" to \"N2\" to \"DL,\" while the right side shows input variables (\\(X_1=1\\), \\(X_2=0\\), \\(X_3=1\\)) and weight values (\\(w_1=5\\), \\(w_2=3\\), \\(w_3=2\\)). The presenter\u2019s audio transcript emphasizes evaluating model ratings (e.g., \"W2=3,\" \"W3=2\") and explains the process of inserting these weights into a model, utilizing an activation function. Though the initial focus on antigravity/physics experiments is inconsistent with the content, the clip centers on machine learning methodologies, including weight-based model training and activation functions.",
+      "transcript": " Well, I'm going to give this a full five because I value my time. At W2, this was the will I lose weight one. I'm going to rate this a three because I have some interest in keeping in shape. And for W3, I'm going to give this a two because either way, this isn't going to break the bank to order dinner. Now, we plug these weights into our model and using an activation",
+      "frames": [
+        "temp_frames\\frame_clip_0006_0.jpg",
+        "temp_frames\\frame_clip_0006_184.jpg",
+        "temp_frames\\frame_clip_0006_368.jpg",
+        "temp_frames\\frame_clip_0006_552.jpg",
+        "temp_frames\\frame_clip_0006_736.jpg"
+      ]
+    },
+    {
+      "clip_id": 7,
+      "path": "temp_clips\\clip_0007.mp4",
+      "caption": "The 30-second video clip presents a machine learning tutorial where a presenter explains neural network operations within an IBM Cloud context. On-screen, a flowchart illustrates the progression from AI to ML, NN, and DL, while the right side displays deep learning equations with inputs $X_1=1$, $X_2=0$, $X_3=1$ and weights $w_1=5$, $w_2=3$, $w_3=2$. The audio elaborates on calculating the output ($\\hat{Y}$) for a binary decision task (e.g., ordering pizza or not) by multiplying inputs by weights and summing the results, as demonstrated by $1 \\times 5 + 0 \\times 3 + 1 \\times 2 = 7$. However, no scientific entities related to antigravity, superconductors, magnets, vacuum chambers, or physics experiments are present in the clip; the content exclusively focuses on foundational machine learning concepts and neural network calculations.",
+      "transcript": " function, we can calculate the output, which in this case is the decision to order pizza or not. So to calculate that, we're going to calculate the Y hat, and we're going to use these weights and these inputs. So here we've got 1 times 5, we've got 0 times 3, and we've got 1 times 2.",
+      "frames": [
+        "temp_frames\\frame_clip_0007_0.jpg",
+        "temp_frames\\frame_clip_0007_196.jpg",
+        "temp_frames\\frame_clip_0007_392.jpg",
+        "temp_frames\\frame_clip_0007_588.jpg",
+        "temp_frames\\frame_clip_0007_785.jpg"
+      ]
+    },
+    {
+      "clip_id": 8,
+      "path": "temp_clips\\clip_0008.mp4",
+      "caption": "The video clip features a presenter demonstrating machine learning concepts, with visual elements including a flowchart labeled \"AI \u2192 ML \u2192 NN \u2192 DL\" under the \"IBM Cloud\" header and a mathematical calculation for a linear model on the right side of a blackboard. The audio transcript explains the step-by-step computation: *\"(1 \u00d7 5) + (0 \u00d7 3) + (1 \u00d7 2) \u2212 5\"*, resulting in a positive output of **2**, which humorously correlates to \"pizza night.\" However, the clip contains **no scientific entities related to antigravity, superconductors, magnets, or vacuum chambers**, and the focus is entirely on machine learning and deep learning education, not physics-based experiments. The absence of physics-specific elements means the video does not align with the task\u2019s focus on antigravity or physics research.",
+      "transcript": " And we need to consider as well our threshold, which was 5. So that gives us, if we just add these up, 1 times 5, that's 5 plus 0 times 3, that's 0, plus 1 times 2, that's 2, minus 5. Well, that gives us a total of positive 2. And because the output is a positive number, this correlates to pizza night.",
+      "frames": [
+        "temp_frames\\frame_clip_0008_0.jpg",
+        "temp_frames\\frame_clip_0008_193.jpg",
+        "temp_frames\\frame_clip_0008_387.jpg",
+        "temp_frames\\frame_clip_0008_581.jpg",
+        "temp_frames\\frame_clip_0008_775.jpg"
+      ]
+    },
+    {
+      "clip_id": 9,
+      "path": "temp_clips\\clip_0009.mp4",
+      "caption": "The 30-second video clip features a presenter explaining the distinction between machine learning and deep learning using a blackboard with IBM Cloud branding. Visual elements include a vertical flowchart detailing the progression from AI to machine learning to deep learning (labeled \u201cAI \u2192 ML \u2192 NN \u2192 DL\u201d) and mathematical equations demonstrating input features (x\u2081=1, x\u2082=0, x\u2083=1) and weight calculations (w\u2081=5, w\u2082=3, w\u2083=2). The audio clarifies that deep learning is defined as a neural network with more than three layers, including input and output layers. While the content centers on computational science concepts, no scientific entities related to antigravity or physics experiments (e.g., superconductors, magnets, vacuum chambers) are present in the frames or audio. The video focuses solely on the structural requirements of deep neural networks within the field of artificial intelligence.",
+      "transcript": " Okay, so that's machine learning, but what differentiates deep learning? Well, the answer to that is more than three. As in, neural network is considered a deep neural network if it consists of more than three layers, and that includes the input and the output layer. So we've got our input and output and output.",
+      "frames": [
+        "temp_frames\\frame_clip_0009_0.jpg",
+        "temp_frames\\frame_clip_0009_214.jpg",
+        "temp_frames\\frame_clip_0009_428.jpg",
+        "temp_frames\\frame_clip_0009_642.jpg",
+        "temp_frames\\frame_clip_0009_857.jpg"
+      ]
+    },
+    {
+      "clip_id": 10,
+      "path": "temp_clips\\clip_0010.mp4",
+      "caption": "In a 30-second video clip, a presenter stands before a blackboard featuring IBM Cloud, \"Machine Learning,\" and \"Deep Learning\" headings. Visual elements include a vertical flowchart illustrating the progression from AI \u2192 ML \u2192 NN \u2192 ML \u2192 NN \u2192 DL, alongside mathematical notations for deep learning (e.g., inputs \\(X_1=1\\), \\(X_2=0\\), \\(X_3=1\\); weights \\(w_1=5\\), \\(w_2=3\\), \\(w_3=2\\); and computations like \\((1 \\cdot 5) + (0 \\cdot 3) + (1 \\cdot 2) = 7\\)) and a neural network diagram. The accompanying audio explains that deep learning networks represent the central component of AI, contrasting classical machine learning\u2014which requires human intervention to define hierarchical features (e.g., labeling fast food images like pizza, burger, or taco)\u2014with deep learning\u2019s capability to automatically learn features from data. The frames and audio collectively demonstrate the conceptual distinctions between machine learning and deep learning through structural diagrams and explanatory narration.",
+      "transcript": " It's in the middle, and this would be considered a deep learning network. Classical machine learning is more dependent on human intervention to learn. Human experts, well, they determine a hierarchy of features to understand the differences between data inputs. So if I showed you a series of images of different types of fast food, like pizza, burger, and taco, you could label",
+      "frames": [
+        "temp_frames\\frame_clip_0010_0.jpg",
+        "temp_frames\\frame_clip_0010_222.jpg",
+        "temp_frames\\frame_clip_0010_445.jpg",
+        "temp_frames\\frame_clip_0010_667.jpg",
+        "temp_frames\\frame_clip_0010_890.jpg"
+      ]
+    },
+    {
+      "clip_id": 11,
+      "path": "temp_clips\\clip_0011.mp4",
+      "caption": "In the 30-second video clip, a presenter stands before a blackboard displaying \"IBM Cloud,\" \"MACHINE LEARNING,\" and \"DEEP LEARNING\" headings, with a vertical flowchart on the left illustrating the progression from artificial intelligence (AI) through machine learning (ML), neural networks (NN), and deep learning (DL). The right side of the board shows equations for deep learning, including input values (X1=1, X2=0, X3=1) and corresponding weights (w1=5, w2=3, w3=2), alongside a diagram of interconnected neural network nodes. The audio explains that human experts label datasets to identify distinguishing features (e.g., bread types in fast food images) for supervised learning, where human intervention defines the training process, while noting that deep machine learning does not require labeled data. The video emphasizes the intersection of human expertise and algorithmic processing in modern machine learning frameworks.",
+      "transcript": " in a data set for processing by the neural network. A human expert here has determined the characteristics which distinguish each picture as the specific fast food type. So, for example, it might be the bread of each food type might be a distinguishing feature across each picture. Now, this is known as supervised learning because the process incorporates human intervention or human supervision. Deep machine learning doesn't necessarily require a labeled dataset.",
+      "frames": [
+        "temp_frames\\frame_clip_0011_0.jpg",
+        "temp_frames\\frame_clip_0011_222.jpg",
+        "temp_frames\\frame_clip_0011_444.jpg",
+        "temp_frames\\frame_clip_0011_666.jpg",
+        "temp_frames\\frame_clip_0011_889.jpg"
+      ]
+    },
+    {
+      "clip_id": 12,
+      "path": "temp_clips\\clip_0012.mp4",
+      "caption": "The video clip features a presenter standing in front of a blackboard with \"IBM Cloud\" at the top, alongside the terms \"Machine Learning\" and \"Deep Learning\" prominently displayed in purple text. To the left, a flowchart visually maps the progression from artificial intelligence (AI) to machine learning (ML), then to neural networks (NN), and finally to deep learning (DL), all under the \"IBM Cloud\" framework. The right side of the board shows mathematical equations for deep learning, including input values (X1=1, X2=0, X3=1) and weight assignments (W1=5, W2=3, W3=2), paired with a diagram of interconnected neural network nodes. The accompanying audio explains how deep learning algorithms process unstructured data like text and images, automatically identifying distinguishing features (e.g., traits of pizza, burger, and taco) through unsupervised clustering, with no human intervention required. Despite the focus on scientific entities related to antigravity or physics experiments, the clip centers entirely on machine learning and neural network mechanics.",
+      "transcript": " It can ingest unstructured data in its raw form, like text and images, and it can automatically determine the set of features which distinguish pizza, burger, and taco from one another. By observing patterns in the data, a deep learning model can cluster inputs appropriately. These algorithms discover hidden patterns of data groupings without the need for human intervention, and they're known as unsupervised learning.",
+      "frames": [
+        "temp_frames\\frame_clip_0012_0.jpg",
+        "temp_frames\\frame_clip_0012_224.jpg",
+        "temp_frames\\frame_clip_0012_448.jpg",
+        "temp_frames\\frame_clip_0012_672.jpg",
+        "temp_frames\\frame_clip_0012_896.jpg"
+      ]
+    },
+    {
+      "clip_id": 13,
+      "path": "temp_clips\\clip_0013.mp4",
+      "caption": "The video clip depicts a lecture on machine learning and deep learning, set against a dark background with handwritten notes. On the left, a flowchart illustrates the progression from **IBM Cloud** to **AI**, **ML**, **NN**, and **DL**, emphasizing the hierarchical relationship between these concepts. The right side features equations for deep learning, including input variables (\\(X_1=1\\), \\(X_2=0\\), \\(X_3=1\\)), weight assignments (\\(w_1=5\\), \\(w_2=3\\), \\(w_3=2\\)), and a neural network diagram with interconnected nodes and arrows. The audio transcript explains that deep neural networks typically operate as **feedforward models** (input to output), but **backpropagation** enables error propagation *backward* from output to input. This process allows the network to calculate errors for each neuron, adjust weights, and refine the model\u2014critical for training. While the content centers on ML and neural networks, the visual focus on equations, network structures, and the explanation of backpropagation underscores the scientific methodology for training these models, aligning with core principles of algorithmic learning without explicit physics-based entities.",
+      "transcript": " Most deep neural networks are feed forward. That means that they go in one direction from the input to the output. However, you can also train your model through something called back propagation. That is, it moves in the opposite direction from output to input. Back propagation allows us to calculate and attribute the error associated with each neuron and allows us to adjust and fit the algorithm appropriately.",
+      "frames": [
+        "temp_frames\\frame_clip_0013_0.jpg",
+        "temp_frames\\frame_clip_0013_221.jpg",
+        "temp_frames\\frame_clip_0013_443.jpg",
+        "temp_frames\\frame_clip_0013_665.jpg",
+        "temp_frames\\frame_clip_0013_887.jpg"
+      ]
+    },
+    {
+      "clip_id": 14,
+      "path": "temp_clips\\clip_0014.mp4",
+      "caption": "In a 30-second video clip, a presenter stands before a blackboard featuring \"IBM Cloud,\" \"Machine Learning,\" and \"Deep Learning\" as key headings. The left side displays a vertical flowchart illustrating a progression from AI to ML, NL, and DL subfields, while the right side shows equations for deep learning (e.g., inputs \\(X_1=1, X_2=0, X_3=1\\), weights \\(w_1=5, w_2=3, w_3=2\\), output calculations \\(y_{\\text{hat}}\\)) alongside neural network diagrams. The audio explains that machine learning and deep learning are subfields of AI, with neural networks as their foundational component; the distinction between the two lies in neural network layer count (more than three for deep learning) and human involvement in data labeling, as exemplified by examples like pizza, burgers, and tacos. The video focuses on conceptualizing these subfields through visual and verbal explanation, though it's a video about machine learning and deep learning, but the focus is supposed to be on antigravity. But since there's no antigravity elements, we have to describe the content as is.\n\nSo the paragraph:\n\nThe video clip depicts a presenter explaining concepts of machine learning and deep learning in front of a blackboard with \"IBM Cloud\" labeled at the top left. The right side features a \"Deep Learning\" heading accompanied by mathematical equations (inputs \\(X_1=1, X_2=0, X_3=1\\), weights \\(w_1=5, w_2=3, w_3=2\\), output \\(y_{\\text{hat}}\\)) and neural network diagrams. A vertical flowchart on the left details a progression from AI to ML, NL, and DL subfields. The audio transcript clarifies that both machine learning and deep learning are subfields of AI, with neural networks as the foundational framework; their distinction lies in the number of layers (more than three for deep learning) and human data labeling requirements, illustrated by examples like pizza, burgers, and tacos. While the focus on \"scientific entities related to antigravity\" is not aligned with the content, the video centers on explaining AI subfields through visual and verbal instruction.",
+      "transcript": " machine learning and deep learning, we're essentially talking about the same field of study. Neural networks, they're the foundation of both types of learning, and both are considered subfields of AI. The main distinction between the two are that number of layers in a neural network, more than three, and whether or not human intervention is required to label data. Pizza, burgers, tacos.",
+      "frames": [
+        "temp_frames\\frame_clip_0014_0.jpg",
+        "temp_frames\\frame_clip_0014_214.jpg",
+        "temp_frames\\frame_clip_0014_429.jpg",
+        "temp_frames\\frame_clip_0014_643.jpg",
+        "temp_frames\\frame_clip_0014_858.jpg"
+      ]
+    },
+    {
+      "clip_id": 15,
+      "path": "temp_clips\\clip_0015.mp4",
+      "caption": "The video clip features a presentation on IBM Cloud\u2019s machine learning and deep learning concepts, with a blackboard displaying a flowchart (AI \u2192 ML \u2192 NN \u2192 DL) and equations illustrating neural network calculations (e.g., inputs * weights). The audio concludes with a standard YouTube outro, including remarks about \u201ctime for lunch\u201d and a call to action for viewers to like, subscribe, and comment. Notably, the frames and audio contain no scientific entities related to antigravity or physics experiments (such as superconductors, magnets, or vacuum chambers), focusing solely on computational frameworks within artificial intelligence.",
+      "transcript": " enough for today. It's time for lunch. Oh, oh, before I go, if you did enjoy this video, here are some others you might also like. If you have any questions, please drop us a line below. And if you want to see more videos like this in the future, please like and subscribe. Thanks for watching.",
+      "frames": [
+        "temp_frames\\frame_clip_0015_0.jpg",
+        "temp_frames\\frame_clip_0015_116.jpg",
+        "temp_frames\\frame_clip_0015_233.jpg",
+        "temp_frames\\frame_clip_0015_349.jpg",
+        "temp_frames\\frame_clip_0015_466.jpg"
+      ]
+    }
+  ]
+}
