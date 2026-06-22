@@ -1,0 +1,4 @@
+FROM llama3.2:latest
+
+# Let Ollama automatically optimize GPU usage for available VRAM
+PARAMETER num_gpu -1

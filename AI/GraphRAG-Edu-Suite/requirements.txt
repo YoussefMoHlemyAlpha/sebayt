@@ -1,0 +1,16 @@
+streamlit
+pandas
+matplotlib
+langchain
+langchain-community
+langchain-core
+langchain-neo4j
+langchain-groq
+langchain-ollama
+langchain-experimental
+python-dotenv
+PyPDF2
+altair
+pymupdf
+plotly
+pytest
