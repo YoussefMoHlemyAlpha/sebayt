@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import SiteShell from '@/components/SiteShell';
 import { useCart } from '@/components/CartProvider';
-import { getCheckoutGateways, initiateCheckout } from '@/lib/api';
+import { getCheckoutGateways, initiateCheckout, validateCart } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 
 const ISSUE_LABELS = {
@@ -18,20 +18,18 @@ const ISSUE_LABELS = {
   minimum_not_met: 'Coupon minimum not met'
 };
 
-function Checkout({ tenant, token }) {
+function Checkout({ tenant, token, initialCoupon = '' }) {
   const router = useRouter();
   const { cart, refresh } = useCart();
-  const [coupon, setCoupon] = useState('');
+  const [couponInput, setCouponInput] = useState(initialCoupon);
+  const [coupon, setCoupon] = useState(initialCoupon.trim());
   const [gateways, setGateways] = useState([]);
   const [gatewayId, setGatewayId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [validating, setValidating] = useState(true);
   const [error, setError] = useState('');
   const [diff, setDiff] = useState(null);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setCoupon(params.get('coupon') || '');
-  }, []);
+  const [quote, setQuote] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -48,12 +46,61 @@ function Checkout({ tenant, token }) {
   }, [tenant]);
 
   const items = cart.items || [];
-  const currency = (items[0] && items[0].plan.currency) || 'USD';
-  const subtotal = cart.subtotal || 0;
+  const cartSignature = items
+    .map((item) => `${item.monetizationPlanId}:${item.price}`)
+    .join('|');
+  const currency = quote?.currency || (items[0] && items[0].plan.currency) || 'USD';
+
+  const validateOrder = useCallback(async () => {
+    if (!items.length) {
+      setQuote(null);
+      setDiff(null);
+      setValidating(false);
+      return;
+    }
+
+    setValidating(true);
+    setError('');
+    try {
+      const result = await validateCart(tenant, token, coupon.trim() || null);
+      setQuote(result);
+      setDiff(result.clean ? null : result);
+    } catch (validationError) {
+      setQuote(null);
+      setError(validationError.message || 'Could not confirm your order total.');
+    } finally {
+      setValidating(false);
+    }
+  }, [coupon, items.length, tenant, token]);
+
+  const applyCoupon = (event) => {
+    event.preventDefault();
+    const nextCoupon = couponInput.trim();
+    if (nextCoupon === coupon) {
+      validateOrder();
+      return;
+    }
+    setCoupon(nextCoupon);
+  };
+
+  const removeCoupon = () => {
+    setCouponInput('');
+    setCoupon('');
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => validateOrder(cartSignature), 0);
+    return () => window.clearTimeout(timer);
+  }, [cartSignature, validateOrder]);
 
   const pay = async () => {
     setError('');
     setDiff(null);
+    if (!quote?.clean) {
+      setError('Please review the latest order details before continuing.');
+      await validateOrder();
+      return;
+    }
     if (!gatewayId) {
       setError('No payment method is available for this academy.');
       return;
@@ -71,6 +118,7 @@ function Checkout({ tenant, token }) {
     } catch (e) {
       if (e.diff) {
         setDiff(e.diff);
+        setQuote(e.diff);
         await refresh();
       } else {
         setError(e.message);
@@ -90,6 +138,11 @@ function Checkout({ tenant, token }) {
     );
   }
 
+  const subtotal = quote?.subtotal ?? cart.subtotal ?? 0;
+  const discount = quote?.coupon?.ok ? quote.coupon.totalDiscount || 0 : 0;
+  const total = quote?.total ?? subtotal;
+  const paymentLabel = total <= 0 ? 'Complete order' : `Pay ${formatPrice(total, currency)}`;
+
   return (
     <main className="site-cart">
       <h1>Checkout</h1>
@@ -98,7 +151,7 @@ function Checkout({ tenant, token }) {
         <div className="site-diff-banner site-diff-block" role="alert">
           <strong>Your cart changed — please review before paying.</strong>
           <ul>
-            {diff.items.filter((i) => !i.ok).map((i) => (
+            {(diff.items || []).filter((i) => !i.ok).map((i) => (
               <li key={i.monetizationPlanId}>
                 {i.issues.map((iss) => ISSUE_LABELS[iss] || iss).join(', ')}
               </li>
@@ -149,19 +202,58 @@ function Checkout({ tenant, token }) {
 
         <aside className="site-checkout-summary">
           <h2>Order summary</h2>
-          {coupon ? <p className="site-coupon-ok">Coupon: {coupon}</p> : null}
+          <form className="site-coupon" onSubmit={applyCoupon}>
+            <input
+              className="site-input"
+              value={couponInput}
+              onChange={(event) => setCouponInput(event.target.value)}
+              placeholder="Coupon code"
+              aria-label="Coupon code"
+            />
+            <button
+              type="submit"
+              className="site-button site-button-secondary"
+              disabled={validating || !couponInput.trim()}
+            >
+              Apply
+            </button>
+          </form>
+          {validating ? <p className="site-buybox-note" role="status">Confirming your total…</p> : null}
+          {coupon && quote?.coupon?.ok ? (
+            <div className="site-coupon-status">
+              <p className="site-coupon-ok">Coupon applied: {quote.coupon.couponName || coupon}</p>
+              <button type="button" className="site-link-button" onClick={removeCoupon}>
+                Remove
+              </button>
+            </div>
+          ) : null}
           <dl className="site-summary-lines">
-            <div className="site-summary-total"><dt>Total</dt><dd>{formatPrice(subtotal, currency)}</dd></div>
+            <div><dt>Subtotal</dt><dd>{formatPrice(subtotal, currency)}</dd></div>
+            {discount > 0 ? (
+              <div><dt>Discount</dt><dd>−{formatPrice(discount, currency)}</dd></div>
+            ) : null}
+            <div className="site-summary-total">
+              <dt>Total due</dt>
+              <dd>{formatPrice(total, currency)}</dd>
+            </div>
           </dl>
-          <p className="site-buybox-note">Coupon discounts are re-applied securely at payment.</p>
+          <p className="site-buybox-note">
+            This total is confirmed securely again before your payment is submitted.
+          </p>
           {error ? <p className="site-buybox-error" role="alert">{error}</p> : null}
           <button
             type="button"
             className="site-button site-button-primary"
-            disabled={busy || gateways.length === 0 || items.length === 0}
+            disabled={
+              busy ||
+              validating ||
+              !quote?.clean ||
+              gateways.length === 0 ||
+              items.length === 0
+            }
             onClick={pay}
           >
-            {busy ? 'Processing…' : 'Pay now'}
+            {busy ? 'Processing…' : paymentLabel}
           </button>
         </aside>
       </div>
@@ -169,6 +261,12 @@ function Checkout({ tenant, token }) {
   );
 }
 
-export default function CheckoutPage() {
-  return <SiteShell requireAuth>{(ctx) => <Checkout {...ctx} />}</SiteShell>;
+export default function CheckoutPage({ searchParams }) {
+  const params = use(searchParams);
+  const initialCoupon = String(params?.coupon || '');
+  return (
+    <SiteShell requireAuth>
+      {(ctx) => <Checkout {...ctx} initialCoupon={initialCoupon} />}
+    </SiteShell>
+  );
 }

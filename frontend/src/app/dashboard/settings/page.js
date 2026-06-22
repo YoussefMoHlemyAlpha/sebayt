@@ -17,6 +17,9 @@ const sectionLabels = {
   stats: 'Trust statistics',
   categories: 'Course categories',
   courses: 'Featured courses',
+  'platform-plans': 'Platform plans',
+  'category-plans': 'Category plans',
+  bundles: 'Bundles',
   benefits: 'Learning benefits',
   instructors: 'Instructor showcase',
   testimonials: 'Student testimonials',
@@ -56,6 +59,22 @@ const getContrastColor = (hex) => {
   const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
 
   return luminance > 0.58 ? '#111827' : '#FFFFFF';
+};
+
+const relativeLuminance = (hex) => {
+  const normalized = String(hex || '').replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(normalized)) return 0;
+  const channels = [0, 2, 4].map((index) => {
+    const value = parseInt(normalized.slice(index, index + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+};
+
+const contrastRatio = (first, second) => {
+  const lighter = Math.max(relativeLuminance(first), relativeLuminance(second));
+  const darker = Math.min(relativeLuminance(first), relativeLuminance(second));
+  return (lighter + 0.05) / (darker + 0.05);
 };
 
 const ColorControl = ({ label, value, onChange }) => (
@@ -181,6 +200,9 @@ const ListEditor = ({ title, description, rows, fields, emptyRow, onChange, addL
 
 const Preview = ({ lmsName, logo, website }) => {
   const { theme, content, layout } = website;
+  const enabledSections = website.sections
+    .filter((section) => section.enabled && ['categories', 'courses', 'instructors'].includes(section.id))
+    .slice(0, 3);
   const dark = theme.backgroundMode === 'dark';
   const radius =
     theme.cardStyle === 'flat' ? '0.25rem' : theme.cardStyle === 'outlined' ? '0.75rem' : '1.25rem';
@@ -292,20 +314,22 @@ const Preview = ({ lmsName, logo, website }) => {
           </div>
         ) : null}
       </div>
-      <div className="grid grid-cols-3 gap-2 px-6 pb-6">
-        {[['25+', 'Courses'], ['12', 'Instructors'], ['4.9', 'Rating']].map(([value, label]) => (
+      {enabledSections.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2 px-6 pb-6">
+          {enabledSections.map((section) => (
           <div
-            key={label}
+            key={section.id}
             className="border border-current/10 p-3 text-center"
             style={{ borderRadius: radius }}
           >
-            <p className="text-sm font-bold" style={{ color: theme.primaryColor }}>
-              {value}
+            <p className="text-[9px] font-bold" style={{ color: theme.primaryColor }}>
+              Live content
             </p>
-            <p className="text-[8px] opacity-55">{label}</p>
+            <p className="text-[8px] opacity-55">{sectionLabels[section.id]}</p>
           </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -319,6 +343,7 @@ export default function WebsiteSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [previewWidth, setPreviewWidth] = useState('desktop');
 
   const load = useCallback(async () => {
     if (!lmsId || !canManage) {
@@ -389,6 +414,43 @@ export default function WebsiteSettingsPage() {
   const websiteUrl = useMemo(() => {
     return getStorefrontUrl(currentLms) || '#';
   }, [currentLms]);
+  const configurationWarnings = useMemo(() => {
+    if (!form) return [];
+    const warnings = [];
+    const enabled = new Set(
+      form.website.sections.filter((section) => section.enabled).map((section) => section.id)
+    );
+    const content = form.website.content;
+    const theme = form.website.theme;
+    const primaryText = getContrastColor(theme.primaryColor);
+    const accentText = getContrastColor(theme.accentColor);
+
+    if (!enabled.has('courses')) {
+      warnings.push('The primary hero action will open the catalog because the featured courses section is disabled.');
+    }
+    if (!enabled.has('instructors')) {
+      warnings.push('The secondary hero action will open the catalog because the instructor section is disabled.');
+    }
+    if (!content.primaryCtaLabel.trim()) {
+      warnings.push('Add a label for the primary hero action.');
+    }
+    if (!content.heroTitle.trim() || !content.heroDescription.trim()) {
+      warnings.push('The hero needs both a headline and description to explain the academy.');
+    }
+    if (enabled.has('testimonials') && content.testimonials.length === 0) {
+      warnings.push('Testimonials are enabled but no real learner quotes have been added.');
+    }
+    if (content.testimonials.some((item) => !item.author?.trim())) {
+      warnings.push('Every testimonial should identify its author.');
+    }
+    if (contrastRatio(theme.primaryColor, primaryText) < 4.5) {
+      warnings.push('The primary color does not provide strong enough text contrast.');
+    }
+    if (contrastRatio(theme.accentColor, accentText) < 4.5) {
+      warnings.push('The accent color does not provide strong enough text contrast.');
+    }
+    return warnings;
+  }, [form]);
 
   const save = async () => {
     setSaving(true);
@@ -453,6 +515,14 @@ export default function WebsiteSettingsPage() {
       ) : null}
       {success ? (
         <p className="mt-5 rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300">{success}</p>
+      ) : null}
+      {configurationWarnings.length > 0 ? (
+        <section className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-5 py-4">
+          <h2 className="font-display font-bold text-amber-200">Storefront checks</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-100/80">
+            {configurationWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+          </ul>
+        </section>
       ) : null}
 
       <div className="mt-7 grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,0.9fr)]">
@@ -530,6 +600,21 @@ export default function WebsiteSettingsPage() {
           </section>
 
           <section className="glass-panel rounded-2xl p-6">
+            <h2 className="font-display text-xl font-bold text-white">Commerce sections</h2>
+            <p className="mt-1 text-sm text-gray-400">
+              Headings for the storefront Platform plans, Category plans, and Bundles sliders.
+            </p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <TextControl label="Platform plans eyebrow" value={form.website.content.platformPlansEyebrow} onChange={(value) => updateContent('platformPlansEyebrow', value)} />
+              <TextControl label="Platform plans heading" value={form.website.content.platformPlansTitle} onChange={(value) => updateContent('platformPlansTitle', value)} />
+              <TextControl label="Category plans eyebrow" value={form.website.content.categoryPlansEyebrow} onChange={(value) => updateContent('categoryPlansEyebrow', value)} />
+              <TextControl label="Category plans heading" value={form.website.content.categoryPlansTitle} onChange={(value) => updateContent('categoryPlansTitle', value)} />
+              <TextControl label="Bundles eyebrow" value={form.website.content.bundlesEyebrow} onChange={(value) => updateContent('bundlesEyebrow', value)} />
+              <TextControl label="Bundles heading" value={form.website.content.bundlesTitle} onChange={(value) => updateContent('bundlesTitle', value)} />
+            </div>
+          </section>
+
+          <section className="glass-panel rounded-2xl p-6">
             <h2 className="font-display text-xl font-bold text-white">Benefits section</h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <TextControl label="Eyebrow" value={form.website.content.benefitsEyebrow} onChange={(value) => updateContent('benefitsEyebrow', value)} />
@@ -598,9 +683,33 @@ export default function WebsiteSettingsPage() {
         <aside className="sticky top-6">
           <div className="mb-3 flex items-center justify-between">
             <p className="font-display font-semibold text-white">Live preview</p>
-            <span className="text-xs text-gray-500">Desktop preview</span>
+            <div className="flex rounded-lg border border-brand-blue-lighter p-1">
+              {[
+                ['mobile', 'Mobile'],
+                ['tablet', 'Tablet'],
+                ['desktop', 'Desktop']
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setPreviewWidth(value)}
+                  className={`rounded px-2 py-1 text-[11px] ${
+                    previewWidth === value ? 'bg-brand-gold text-brand-blue-dark' : 'text-gray-400'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-          <Preview lmsName={currentLms.name} logo={form.logo} website={form.website} />
+          <div
+            className="mx-auto transition-[max-width] duration-200"
+            style={{
+              maxWidth: previewWidth === 'mobile' ? '24rem' : previewWidth === 'tablet' ? '38rem' : '100%'
+            }}
+          >
+            <Preview lmsName={currentLms.name} logo={form.logo} website={form.website} />
+          </div>
           <p className="mt-3 text-xs leading-relaxed text-gray-500">
             The published storefront derives readable surfaces, text, borders, and hover colors from these brand choices.
           </p>

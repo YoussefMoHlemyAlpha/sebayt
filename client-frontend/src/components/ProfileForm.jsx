@@ -128,6 +128,8 @@ export default function ProfileForm({ tenant, fields }) {
 
     if (!core.email.trim()) {
       nextErrors.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(core.email.trim())) {
+      nextErrors.email = 'Enter a valid email address';
     }
 
     fields.forEach((field) => {
@@ -200,12 +202,6 @@ export default function ProfileForm({ tenant, fields }) {
     }
   };
 
-  const signOut = () => {
-    clearStudentSession();
-    router.replace('/');
-    router.refresh();
-  };
-
   if (loading) {
     return <p className="site-profile-status">Loading your profile…</p>;
   }
@@ -222,14 +218,12 @@ export default function ProfileForm({ tenant, fields }) {
         </div>
         <h2>{student.name || 'Student'}</h2>
         <p>{student.email}</p>
-        <button type="button" className="site-button site-button-secondary site-button-block" onClick={signOut}>
-          Sign out
-        </button>
+        <span className="site-profile-note">Manage your identity and academy registration information.</span>
       </aside>
 
       <form className="site-form site-profile-form" onSubmit={handleSubmit} noValidate>
-        {formError ? <p className="site-form-error">{formError}</p> : null}
-        {success ? <p className="site-form-success">{success}</p> : null}
+        {formError ? <p className="site-form-error" role="alert">{formError}</p> : null}
+        {success ? <p className="site-form-success" role="status">{success}</p> : null}
 
         <div className="site-profile-grid">
           <div className="site-field">

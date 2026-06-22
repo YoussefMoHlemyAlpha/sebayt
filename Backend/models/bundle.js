@@ -8,7 +8,15 @@ const bundleSchema = new Schema(
     LMS_ID: ObjectId,
     Bundle_ID: ObjectId,
     Bundle_name: String,
-    Courses: [ObjectId]
+    Courses: [ObjectId],
+    // Deliberate lifecycle extension beyond db_design, matching Course:
+    // newly-created bundles are drafts until their content/pricing checks pass.
+    status: {
+      type: String,
+      enum: ['Draft', 'Published', 'Archived'],
+      index: true
+    },
+    Published_at: Date
   },
   { timestamps: true }
 );
@@ -21,6 +29,15 @@ const createBundle = async (data) => {
 
 const findBundlesByLMS = async (lmsId) => {
   return Bundle.find({ LMS_ID: lmsId }).sort({ createdAt: -1 });
+};
+
+// Legacy bundles predate the status field and were already public. Keep them
+// visible while requiring all newly-created bundles to be explicitly published.
+const findPublishedBundlesByLMS = async (lmsId) => {
+  return Bundle.find({
+    LMS_ID: lmsId,
+    $or: [{ status: 'Published' }, { status: { $exists: false } }]
+  }).sort({ Published_at: -1, createdAt: -1 });
 };
 
 const findBundleById = async (lmsId, bundleId) => {
@@ -48,6 +65,7 @@ module.exports = Bundle;
 module.exports.Bundle = Bundle;
 module.exports.createBundle = createBundle;
 module.exports.findBundlesByLMS = findBundlesByLMS;
+module.exports.findPublishedBundlesByLMS = findPublishedBundlesByLMS;
 module.exports.findBundleById = findBundleById;
 module.exports.findBundlesByIds = findBundlesByIds;
 module.exports.updateBundle = updateBundle;

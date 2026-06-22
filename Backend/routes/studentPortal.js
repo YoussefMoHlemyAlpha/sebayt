@@ -38,6 +38,7 @@ const {
 const {
   listCatalog,
   getCourseDetail,
+  getInstructorDetail,
   getBundleDetail,
   getCategoryDetail,
   getPricing
@@ -74,6 +75,9 @@ const {
   updateSectionProgress,
   startQuizAttempt,
   submitQuizAttempt,
+  startStandaloneQuizAttempt,
+  submitStandaloneQuizAttempt,
+  listMyQuizzes,
   getQuizResult
 } = require('../services/learningService');
 const {
@@ -150,6 +154,20 @@ router.get('/courses/:courseId', optionalStudentAuth, async (req, res, next) => 
   try {
     const data = await getCourseDetail(req.params.domain, req.params.courseId, req.studentId, req.lmsId);
 
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/instructors/:instructorId', optionalStudentAuth, async (req, res, next) => {
+  try {
+    const data = await getInstructorDetail(
+      req.params.domain,
+      req.params.instructorId,
+      req.studentId,
+      req.lmsId
+    );
     res.json({ success: true, data });
   } catch (error) {
     next(error);
@@ -683,5 +701,43 @@ router.post(
     }
   }
 );
+
+// GET /api/lms/:domain/me/quizzes — all quizzes the student can take (course + standalone)
+router.get('/me/quizzes', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await listMyQuizzes(req.lmsId, req.studentId);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/quizzes/:quizId/start — start a standalone quiz attempt
+router.post('/quizzes/:quizId/start', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await startStandaloneQuizAttempt(req.lmsId, req.studentId, req.params.quizId);
+
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/lms/:domain/quizzes/:quizId/submit — submit a standalone quiz attempt
+router.post('/quizzes/:quizId/submit', requireStudentAuth, async (req, res, next) => {
+  try {
+    const data = await submitStandaloneQuizAttempt(
+      req.lmsId,
+      req.studentId,
+      req.params.quizId,
+      req.body
+    );
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;

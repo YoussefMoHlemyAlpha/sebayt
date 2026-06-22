@@ -10,6 +10,11 @@ const STATUS_STYLES = {
   APPROVED: 'bg-green-500/15 text-green-300',
   DISAPPROVED: 'bg-red-500/15 text-red-300'
 };
+const STATUS_LABELS = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  DISAPPROVED: 'Declined'
+};
 
 // yyyy-mm-dd for a date input, from an ISO date or "now + days".
 const toDateInput = (value) => {
@@ -101,7 +106,7 @@ export default function ExtensionRequestsPage() {
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-brand-blue-lighter/60 pb-6">
         <div>
           <h1 className="font-display text-3xl font-extrabold text-white md:text-4xl">Extension requests</h1>
-          <p className="mt-2 text-gray-400">Approve with an explicit new expiry date, or disapprove with a note.</p>
+          <p className="mt-2 text-gray-400">Approve with an explicit new expiry date, or decline with a note.</p>
         </div>
       </header>
 
@@ -141,7 +146,9 @@ export default function ExtensionRequestsPage() {
                     <td className="px-5 py-4 text-gray-300">{req.currentExpiresAt ? new Date(req.currentExpiresAt).toLocaleDateString() : '—'}</td>
                     <td className="px-5 py-4 text-gray-300 max-w-xs">{req.message}</td>
                     <td className="px-5 py-4">
-                      <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[req.status] || ''}`}>{req.status}</span>
+                      <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[req.status] || ''}`}>
+                        {STATUS_LABELS[req.status] || req.status}
+                      </span>
                       {req.status === 'APPROVED' && req.newExpiresAt ? (
                         <div className="mt-1 text-xs text-gray-500">→ {new Date(req.newExpiresAt).toLocaleDateString()}</div>
                       ) : null}
@@ -150,7 +157,7 @@ export default function ExtensionRequestsPage() {
                       {req.status === 'PENDING' ? (
                         <div className="flex justify-end gap-2">
                           <button type="button" onClick={() => openApprove(req)} className="rounded-lg border border-green-500/30 px-3 py-1.5 text-xs font-medium text-green-300 transition hover:bg-green-500/10">Approve</button>
-                          <button type="button" onClick={() => openDisapprove(req)} className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10">Disapprove</button>
+                          <button type="button" onClick={() => openDisapprove(req)} className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10">Decline</button>
                         </div>
                       ) : (
                         <span className="block text-right text-xs text-gray-500">Reviewed</span>
@@ -168,7 +175,7 @@ export default function ExtensionRequestsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="glass-panel w-full max-w-lg rounded-2xl p-6">
             <h2 className="font-display text-xl font-bold text-white">
-              {modal.action === 'APPROVE' ? 'Approve extension' : 'Disapprove extension'}
+              {modal.action === 'APPROVE' ? 'Approve extension' : 'Decline extension'}
             </h2>
             <p className="mt-1 text-sm text-gray-400">{modal.request.studentName} · {modal.request.assetName}</p>
             <form onSubmit={submit} className="mt-5 space-y-4">
@@ -184,13 +191,13 @@ export default function ExtensionRequestsPage() {
               ) : null}
               <div>
                 <label className="mb-1.5 block text-sm text-gray-300">
-                  Note {modal.action === 'DISAPPROVE' ? '(required)' : '(optional)'}
+                  Note {modal.action === 'DISAPPROVE' ? '(required when declining)' : '(optional)'}
                 </label>
                 <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={inputClassName} />
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="submit" disabled={saving} className="btn-primary px-5 py-2.5 text-sm disabled:opacity-60">
-                  {saving ? 'Saving…' : modal.action === 'APPROVE' ? 'Approve' : 'Disapprove'}
+                  {saving ? 'Saving…' : modal.action === 'APPROVE' ? 'Approve' : 'Decline'}
                 </button>
                 <button type="button" onClick={() => setModal(null)} className="btn-secondary px-5 py-2.5 text-sm">Cancel</button>
               </div>

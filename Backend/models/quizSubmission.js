@@ -74,6 +74,19 @@ const findSubmissionsByPlacement = async (lmsId, studentId, quizId, courseId, se
   }).sort({ 'End-time': -1, createdAt: -1 });
 };
 
+// Resume support — the existing unfinished attempt for a placement, if any. For
+// standalone quizzes courseId/sectionId are null (matches null/missing fields).
+const findInProgressSubmission = async (lmsId, studentId, quizId, courseId, sectionId) => {
+  return QuizSubmission.findOne({
+    LMS_ID: lmsId,
+    StudentId: studentId,
+    QuizID: quizId,
+    course_id: courseId,
+    section_id: sectionId,
+    Status: 'in-progress'
+  }).sort({ createdAt: -1 });
+};
+
 const countSubmittedAttempts = async (lmsId, studentId, quizId, courseId, sectionId) => {
   return QuizSubmission.countDocuments({
     LMS_ID: lmsId,
@@ -111,6 +124,7 @@ module.exports.createSubmission = createSubmission;
 module.exports.findSubmissionById = findSubmissionById;
 module.exports.findSubmissionsByStudentAndQuiz = findSubmissionsByStudentAndQuiz;
 module.exports.findSubmissionsByPlacement = findSubmissionsByPlacement;
+module.exports.findInProgressSubmission = findInProgressSubmission;
 module.exports.countSubmittedAttempts = countSubmittedAttempts;
 module.exports.findSubmissionsForLms = findSubmissionsForLms;
 module.exports.deleteQuizSubmissionsByStudent = deleteQuizSubmissionsByStudent;

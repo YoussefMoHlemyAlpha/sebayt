@@ -59,6 +59,7 @@ const serializeMediaFile = (mediaFile) => {
     fileUrl: mediaFile.File_URL,
     fileType: mediaFile.File_Type,
     sizeMb: mediaFile.Size_MB ?? null,
+    durationSeconds: mediaFile.Duration_Seconds ?? null,
     uploadedAt: mediaFile.Uploaded_at
   };
 };
@@ -92,11 +93,23 @@ const buildMediaFilePayload = (payload) => {
     throw createError(400, 'File size must be a number');
   }
 
+  const durationSeconds =
+    payload.durationSeconds != null && payload.durationSeconds !== ''
+      ? Number(payload.durationSeconds)
+      : undefined;
+  if (durationSeconds != null && (!Number.isFinite(durationSeconds) || durationSeconds < 0)) {
+    throw createError(400, 'Video duration must be a positive number');
+  }
+
   return {
     Title: title,
     File_URL: fileUrl,
     File_Type: fileType,
-    Size_MB: sizeMb != null ? Number(sizeMb.toFixed(4)) : undefined
+    Size_MB: sizeMb != null ? Number(sizeMb.toFixed(4)) : undefined,
+    Duration_Seconds:
+      fileType === 'Video' && durationSeconds != null
+        ? Number(durationSeconds.toFixed(2))
+        : undefined
   };
 };
 
@@ -148,7 +161,7 @@ const createMediaFileForLms = async (adminId, lmsId, payload) => {
   return serializeMediaFile(mediaFile);
 };
 
-const createMediaFileFromUpload = async (adminId, lmsId, file, title) => {
+const createMediaFileFromUpload = async (adminId, lmsId, file, title, durationSeconds) => {
   if (!lmsId) {
     throw createError(400, 'lmsId is required');
   }
@@ -169,7 +182,13 @@ const createMediaFileFromUpload = async (adminId, lmsId, file, title) => {
     Title: mediaTitle,
     File_URL: fileKey,
     File_Type: resolveFileType(undefined, file.mimetype),
-    Size_MB: Number((file.size / (1024 * 1024)).toFixed(4))
+    Size_MB: Number((file.size / (1024 * 1024)).toFixed(4)),
+    Duration_Seconds:
+      MIME_TO_FILE_TYPE[file.mimetype] === 'Video' &&
+      Number.isFinite(Number(durationSeconds)) &&
+      Number(durationSeconds) >= 0
+        ? Number(Number(durationSeconds).toFixed(2))
+        : undefined
   });
 
   return serializeMediaFile(mediaFile);
@@ -193,7 +212,8 @@ const updateMediaFileForLms = async (adminId, lmsId, mediaFileId, payload) => {
     title: payload.title || existing.Title,
     fileUrl: payload.fileUrl || existing.File_URL,
     fileType: payload.fileType || existing.File_Type,
-    sizeMb: payload.sizeMb ?? existing.Size_MB
+    sizeMb: payload.sizeMb ?? existing.Size_MB,
+    durationSeconds: payload.durationSeconds ?? existing.Duration_Seconds
   });
 
   const updated = await updateMediaFile(lmsId, mediaFileId, mediaFileData);

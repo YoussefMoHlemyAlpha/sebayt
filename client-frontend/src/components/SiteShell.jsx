@@ -14,12 +14,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import Link from 'next/link';
 import { getTenantFromWindow } from '@/lib/tenant';
 import { getLmsProfile } from '@/lib/api';
 import { getThemeStyle, resolveMode } from '@/lib/theme';
 import { isStudentSessionValid, readStudentSession } from '@/lib/session';
 import StudentNavbar from '@/components/StudentNavbar';
+import StorefrontFooter from '@/components/StorefrontFooter';
+import CartDrawer from '@/components/CartDrawer';
 
 export default function SiteShell({ children, requireAuth = false }) {
   const router = useRouter();
@@ -76,33 +77,23 @@ export default function SiteShell({ children, requireAuth = false }) {
     <div
       className="website-shell"
       data-mode={resolveMode(theme)}
+      data-layout={lms.metaData.website.layout}
       data-card-style={theme.cardStyle}
       style={getThemeStyle(theme)}
     >
+      <a className="site-skip-link" href="#main-content">Skip to main content</a>
       <StudentNavbar lms={lms} commerceEnabled={commerceEnabled} />
+      {commerceEnabled ? <CartDrawer /> : null}
 
-      {children({ tenant, lms, token, commerceEnabled })}
+      <div id="main-content" className="site-content" tabIndex={-1}>
+        {children({ tenant, lms, token, commerceEnabled })}
+      </div>
 
-      <footer className="site-footer">
-        <div>
-          <Link href="/" className="site-logo compact">
-            <strong className="site-logo-name compact">{lms.name}</strong>
-          </Link>
-          <p>Learning that feels clear, useful, and built around your progress.</p>
-        </div>
-        <div>
-          <strong>Explore</strong>
-          <Link href="/courses">Courses</Link>
-          {commerceEnabled ? <Link href="/pricing">Pricing</Link> : null}
-        </div>
-        <div>
-          <strong>Account</strong>
-          <Link href="/learn">My learning</Link>
-          <Link href="/orders">Order history</Link>
-          <Link href="/profile">My profile</Link>
-        </div>
-        <p className="site-powered">Powered by SEBAYT</p>
-      </footer>
+      <StorefrontFooter
+        lms={lms}
+        commerceEnabled={commerceEnabled}
+        signedIn={Boolean(token)}
+      />
     </div>
   );
 }

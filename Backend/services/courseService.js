@@ -16,6 +16,7 @@ const { findQuizById, findQuizzesByLMS } = require('../models/quizModel');
 const { findLmsConfigurationById } = require('../models/lmsConfiguration');
 const {
   findMonetizationPlansByAsset,
+  findActivePlansByAssetType,
   findAllPlansByAsset,
   deletePlansByAsset
 } = require('../models/monetizationPlan');
@@ -305,9 +306,13 @@ const buildCoursePayload = (payload) => {
     Title: title,
     Thumbnail: payload.thumbnail || '',
     Description: payload.description || '',
-    Instructor_ID: payload.instructorId || undefined,
-    Category_ID: payload.categoryId || undefined,
-    Certificate_Template_ID: payload.certificateTemplateId || undefined,
+    // Both relationships are optional. Persist null so an admin can also clear
+    // an existing assignment while editing a course.
+    Instructor_ID: payload.instructorId || null,
+    Category_ID: payload.categoryId || null,
+    // Certificate issuance is opt-in per course. Preserve null so editing a
+    // course can explicitly remove a previously assigned template.
+    Certificate_Template_ID: payload.certificateTemplateId || null,
     Prerequisites: payload.prerequisites || [],
     Sections: sections
   };
@@ -436,13 +441,6 @@ const getCoursePublishChecks = async (lmsId, course) => {
     message: sections.length >= 1 ? '' : 'Add at least one section to the course'
   });
 
-  checks.push({
-    key: 'category',
-    label: 'Has a category',
-    ok: Boolean(course.Category_ID),
-    message: course.Category_ID ? '' : 'Assign a category before publishing'
-  });
-
   const resourceFailures = await collectResourceFailures(lmsId, sections);
   checks.push({
     key: 'resources',
@@ -453,12 +451,27 @@ const getCoursePublishChecks = async (lmsId, course) => {
 
   const lms = await findLmsConfigurationById(lmsId);
   if (isCommerceEnabled(lms)) {
-    const plans = await findMonetizationPlansByAsset(lmsId, 'Course', course._id);
+    const [coursePlans, categoryPlans, platformPlans] = await Promise.all([
+      findMonetizationPlansByAsset(lmsId, 'Course', course._id),
+      course.Category_ID
+        ? findMonetizationPlansByAsset(
+            lmsId,
+            'Category',
+            course.Category_ID._id || course.Category_ID
+          )
+        : Promise.resolve([]),
+      findActivePlansByAssetType(lmsId, 'Platform')
+    ]);
+    const accessPlanCount =
+      coursePlans.length + categoryPlans.length + platformPlans.length;
     checks.push({
       key: 'plan',
-      label: 'Has at least one active pricing plan',
-      ok: (plans || []).length >= 1,
-      message: (plans || []).length >= 1 ? '' : 'Add an active pricing plan (Pricing & Plans)'
+      label: 'Has a storefront pricing path',
+      ok: accessPlanCount >= 1,
+      message:
+        accessPlanCount >= 1
+          ? ''
+          : 'Add a course plan, or cover this course with a category or platform plan'
     });
   }
 
@@ -485,6 +498,51 @@ const getCoursePublishStatus = async (adminId, lmsId, courseId) => {
     checks,
     publishable: checks.every((c) => c.ok),
     enrolledCount
+  };
+};
+
+const getCoursePricingCoverage = async (adminId, lmsId, courseId) => {
+  if (!lmsId) {
+    throw createError(400, 'lmsId is required');
+  }
+  assertValidObjectId(courseId, 'Course id');
+  await getMembershipContext(adminId, lmsId);
+
+  const [course, lms] = await Promise.all([
+    findCourseById(lmsId, courseId),
+    findLmsConfigurationById(lmsId)
+  ]);
+  if (!course) {
+    throw createError(404, 'Course was not found');
+  }
+  if (!isCommerceEnabled(lms)) {
+    return { commerceEnabled: false, plans: [] };
+  }
+
+  const [coursePlans, categoryPlans, platformPlans] = await Promise.all([
+    findMonetizationPlansByAsset(lmsId, 'Course', courseId),
+    course.Category_ID
+      ? findMonetizationPlansByAsset(
+          lmsId,
+          'Category',
+          course.Category_ID._id || course.Category_ID
+        )
+      : Promise.resolve([]),
+    findActivePlansByAssetType(lmsId, 'Platform')
+  ]);
+
+  return {
+    commerceEnabled: true,
+    plans: [...coursePlans, ...categoryPlans, ...platformPlans].map((plan) => ({
+      id: plan._id,
+      assetType: plan.asset_type,
+      assetId: plan.asset_id,
+      monetizationType: plan.monetization_type,
+      price: plan.price,
+      name: plan.name || null,
+      defaultPolicy: plan.default_policy || null,
+      archived: Boolean(plan.archived)
+    }))
   };
 };
 
@@ -515,7 +573,11 @@ const setCourseStatus = async (adminId, lmsId, courseId, nextStatus) => {
     }
   }
 
-  const updated = await updateCourse(lmsId, courseId, { status: nextStatus });
+  const statusPatch = { status: nextStatus };
+  if (nextStatus === 'Published' && course.status !== 'Published') {
+    statusPatch.Published_at = new Date();
+  }
+  const updated = await updateCourse(lmsId, courseId, statusPatch);
   return serializeCourse(updated);
 };
 
@@ -620,8 +682,10 @@ module.exports = {
   deleteCourseForLms,
   setCourseStatus,
   getCoursePublishStatus,
+  getCoursePricingCoverage,
   getCourseFormOptions,
   // exported for unit tests (pure, no DB)
+  buildCoursePayload,
   normalizeSections,
   validateSections
 };

@@ -10,10 +10,19 @@ export default function LoginForm({ tenant, redirectTo = '/' }) {
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    if (!form.identifier.trim() || !form.password) {
+      setError('Enter your email or phone and password.');
+      window.setTimeout(
+        () => document.getElementById(!form.identifier.trim() ? 'li-id' : 'li-password')?.focus(),
+        0
+      );
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -38,7 +47,7 @@ export default function LoginForm({ tenant, redirectTo = '/' }) {
 
   return (
     <form className="site-form" onSubmit={handleSubmit} noValidate>
-      {error ? <p className="site-form-error">{error}</p> : null}
+      {error ? <p className="site-form-error" role="alert" aria-live="assertive">{error}</p> : null}
 
       <div className="site-field">
         <label className="site-label" htmlFor="li-id">Email or phone</label>
@@ -53,14 +62,19 @@ export default function LoginForm({ tenant, redirectTo = '/' }) {
 
       <div className="site-field">
         <label className="site-label" htmlFor="li-password">Password</label>
-        <input
-          id="li-password"
-          type="password"
-          className="site-input"
-          value={form.password}
-          onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-          autoComplete="current-password"
-        />
+        <div className="site-password-control">
+          <input
+            id="li-password"
+            type={showPassword ? 'text' : 'password'}
+            className="site-input"
+            value={form.password}
+            onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+            autoComplete="current-password"
+          />
+          <button type="button" onClick={() => setShowPassword((value) => !value)}>
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
       </div>
 
       <button

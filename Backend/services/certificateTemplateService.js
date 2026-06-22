@@ -27,7 +27,12 @@ const normalizeCertificateFields = (fields) => {
     font_size: Number(field.fontSize ?? field.font_size ?? 16),
     font_color: field.fontColor || field.font_color || '#000000',
     font_family: field.fontFamily || field.font_family || 'Arial',
-    alignment: field.alignment || 'left'
+    alignment: field.alignment || 'left',
+    font_weight: Number(field.fontWeight ?? field.font_weight ?? 400),
+    font_style: field.fontStyle || field.font_style || 'normal',
+    underline: Boolean(field.underline),
+    letter_spacing: Number(field.letterSpacing ?? field.letter_spacing ?? 0),
+    text_transform: field.textTransform || field.text_transform || 'none'
   }));
 };
 
@@ -53,7 +58,12 @@ const serializeCertificateTemplate = (template) => {
       fontSize: field.font_size,
       fontColor: field.font_color,
       fontFamily: field.font_family,
-      alignment: field.alignment
+      alignment: field.alignment,
+      fontWeight: field.font_weight ?? 400,
+      fontStyle: field.font_style || 'normal',
+      underline: Boolean(field.underline),
+      letterSpacing: field.letter_spacing ?? 0,
+      textTransform: field.text_transform || 'none'
     }))
   };
 };

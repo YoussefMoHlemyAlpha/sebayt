@@ -1,10 +1,12 @@
 import { cache } from 'react';
 import { headers } from 'next/headers';
-import Link from 'next/link';
 import ProfileForm from '@/components/ProfileForm';
 import { getLmsProfile, getRegistrationFields } from '@/lib/api';
 import { parseTenant } from '@/lib/tenant';
-import { assetUrl, getThemeStyle, resolveMode } from '@/lib/theme';
+import { getThemeStyle, resolveMode } from '@/lib/theme';
+import StudentNavbar from '@/components/StudentNavbar';
+import StorefrontFooter from '@/components/StorefrontFooter';
+import AccountNav from '@/components/AccountNav';
 
 const loadProfilePage = cache(async () => {
   const headerList = await headers();
@@ -82,21 +84,17 @@ export default async function ProfilePage() {
     <div
       className="website-shell"
       data-mode={resolveMode(theme)}
+      data-layout={lms.metaData.website.layout}
+      data-card-style={theme.cardStyle}
       style={getThemeStyle(theme)}
     >
-      <main className="site-profile">
+      <a className="site-skip-link" href="#main-content">Skip to main content</a>
+      <StudentNavbar lms={lms} commerceEnabled={lms.commerceEnabled !== false} />
+      <main id="main-content" className="site-profile" tabIndex={-1}>
         <div className="site-profile-shell">
-          <Link href="/" className="site-auth-back">← Back to {lms.name}</Link>
+          <AccountNav />
           <div className="site-profile-card">
             <div className="site-profile-head">
-              <div className="site-logo">
-                {lms.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={assetUrl(lms.logo)} alt={`${lms.name} logo`} />
-                ) : (
-                  <span>{(lms.name || '?').slice(0, 1).toUpperCase()}</span>
-                )}
-              </div>
               <div>
                 <p className="site-eyebrow">Student account</p>
                 <h1>My profile</h1>
@@ -108,6 +106,11 @@ export default async function ProfilePage() {
           </div>
         </div>
       </main>
+      <StorefrontFooter
+        lms={lms}
+        commerceEnabled={lms.commerceEnabled !== false}
+        signedIn
+      />
     </div>
   );
 }

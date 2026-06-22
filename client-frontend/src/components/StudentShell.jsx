@@ -10,6 +10,7 @@ import {
   readStudentSession
 } from '@/lib/session';
 import StudentNavbar from '@/components/StudentNavbar';
+import StorefrontFooter from '@/components/StorefrontFooter';
 
 /**
  * Themed, auth-guarded wrapper for student learning pages. Applies the LMS
@@ -90,10 +91,25 @@ export default function StudentShell({ children }) {
   const session = readStudentSession();
 
   return (
-    <div className="website-shell" data-mode={resolveMode(theme)} style={getThemeStyle(theme)}>
+    <div
+      className="website-shell"
+      data-mode={resolveMode(theme)}
+      data-layout={lms.metaData.website.layout}
+      data-card-style={theme.cardStyle}
+      style={getThemeStyle(theme)}
+    >
+      <a className="site-skip-link" href="#main-content">Skip to main content</a>
       <StudentNavbar lms={lms} commerceEnabled={lms.commerceEnabled !== false} />
 
-      {children({ tenant, token: session.token, lms })}
+      <div id="main-content" className="site-content" tabIndex={-1}>
+        {children({ tenant, token: session.token, lms })}
+      </div>
+
+      <StorefrontFooter
+        lms={lms}
+        commerceEnabled={lms.commerceEnabled !== false}
+        signedIn
+      />
     </div>
   );
 }

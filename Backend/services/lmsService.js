@@ -230,6 +230,28 @@ const normalizeWebsiteConfiguration = (payload, lmsName) => {
         80
       ),
       coursesTitle: cleanText(content.coursesTitle, defaults.content.coursesTitle, 120),
+      platformPlansEyebrow: cleanText(
+        content.platformPlansEyebrow,
+        defaults.content.platformPlansEyebrow,
+        80
+      ),
+      platformPlansTitle: cleanText(
+        content.platformPlansTitle,
+        defaults.content.platformPlansTitle,
+        120
+      ),
+      categoryPlansEyebrow: cleanText(
+        content.categoryPlansEyebrow,
+        defaults.content.categoryPlansEyebrow,
+        80
+      ),
+      categoryPlansTitle: cleanText(
+        content.categoryPlansTitle,
+        defaults.content.categoryPlansTitle,
+        120
+      ),
+      bundlesEyebrow: cleanText(content.bundlesEyebrow, defaults.content.bundlesEyebrow, 80),
+      bundlesTitle: cleanText(content.bundlesTitle, defaults.content.bundlesTitle, 120),
       benefitsEyebrow: cleanText(
         content.benefitsEyebrow,
         defaults.content.benefitsEyebrow,

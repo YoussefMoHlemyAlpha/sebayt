@@ -100,7 +100,7 @@ function Shell({ children }) {
 
   return (
     <main className="min-h-screen bg-brand-blue text-white">
-      <div className="grid min-h-screen lg:grid-cols-[18rem_1fr]">
+      <div className="grid min-h-screen lg:grid-cols-[18rem_minmax(0,1fr)]">
         <aside className="flex flex-col border-r border-brand-blue-lighter/60 bg-brand-blue-light/55 px-5 py-6">
           <Link href="/" className="mb-6 flex items-center gap-2.5 font-display text-xl font-bold">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-gold to-brand-gold-dark text-brand-blue">
@@ -141,7 +141,7 @@ function Shell({ children }) {
           </button>
         </aside>
 
-        <section className="relative overflow-hidden">
+        <section className="relative min-w-0 overflow-hidden">
           <div className="absolute -top-44 right-10 h-[32rem] w-[32rem] rounded-full bg-brand-gold/10 blur-[140px]"></div>
           <div className="absolute bottom-0 left-1/3 h-[30rem] w-[30rem] rounded-full bg-blue-500/10 blur-[130px]"></div>
 

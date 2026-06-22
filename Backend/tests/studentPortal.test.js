@@ -119,13 +119,24 @@ const setup = async () => {
 
   // Create a monetization plan for coupon/checkout tests
   const { MonetizationPlan } = require('../models/monetizationPlan');
+  const { Course } = require('../models/courseModel');
+  const course = await Course.create({
+    LMS_ID: lmsId,
+    Title: 'Checkout Test Course',
+    status: 'Published',
+    Sections: []
+  });
   const plan = await MonetizationPlan.create({
     LMS_ID: lmsId,
     asset_type: 'Course',
-    asset_id: new mongoose.Types.ObjectId(),
+    asset_id: course._id,
     monetization_type: 'ONE_TIME',
     price: 49.99,
-    default_policy: { type: 'EXPIRES_AFTER_X', duration_days: 30 }
+    default_policy: {
+      type: 'EXPIRES_AFTER_X',
+      duration_days: 30,
+      allow_extension_request: true
+    }
   });
   monetizationPlanId = String(plan._id);
 
@@ -420,7 +431,7 @@ const testExtensionRequest = async () => {
   // First create an enrollment with an expiry date for testing
   const { Enrollment } = require('../models/enrollment');
   const futureDate = new Date();
-  futureDate.setDate(futureDate.getDate() + 30);
+  futureDate.setDate(futureDate.getDate() + 10);
   const enrollment = await Enrollment.create({
     LMS_ID: testLmsId,
     Student_ID: studentId,

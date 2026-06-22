@@ -75,10 +75,10 @@ const validateQuestionPayload = async (lmsId, payload, existing) => {
 
   if (payload.learningOutcomeId) {
     assertValidObjectId(payload.learningOutcomeId, 'Learning outcome id');
-    const outcome = await findLearningOutcomeById(lmsId, payload.learningOutcomeId);
+    const outcome = await findLearningOutcomeById(payload.learningOutcomeId);
 
     if (!outcome) {
-      throw createError(400, 'Learning outcome was not found in this LMS');
+      throw createError(400, 'Learning outcome was not found');
     }
   }
 

@@ -46,6 +46,7 @@ const serializeQuiz = (quiz) => {
     maxAttempts: quiz.max_attempts ?? null,
     scoringMode: quiz.scoring_mode || 'best',
     cooldownMinutes: quiz.cooldown_minutes ?? 0,
+    standaloneEnabled: Boolean(quiz.standalone_enabled),
     questions: (quiz.questions || []).map(serializeQuestionRef).filter(Boolean)
   };
 };
@@ -110,6 +111,11 @@ const buildQuizPayload = async (lmsId, payload, existing) => {
 
   const { questionObjectIds, totalPoints } = await resolveQuizQuestions(lmsId, questionIds);
 
+  // Guardrail — a quiz with no questions can't be taken or scored.
+  if (questionObjectIds.length === 0) {
+    throw createError(400, 'A quiz needs at least one question');
+  }
+
   // Decision 24 — pass mark: null means "unset" (the learning service applies the
   // platform default). An explicit 0–100 is honoured.
   let passPercentage;
@@ -145,6 +151,13 @@ const buildQuizPayload = async (lmsId, payload, existing) => {
     payload.scoringMode !== undefined ? payload.scoringMode : existing?.scoring_mode;
   const scoringMode = scoringModeRaw === 'last' ? 'last' : 'best';
 
+  const standaloneEnabled =
+    payload.standaloneEnabled !== undefined
+      ? Boolean(payload.standaloneEnabled)
+      : existing
+        ? Boolean(existing.standalone_enabled)
+        : false;
+
   let cooldownMinutes;
   if (payload.cooldownMinutes !== undefined && payload.cooldownMinutes !== '') {
     cooldownMinutes = Number(payload.cooldownMinutes);
@@ -162,6 +175,7 @@ const buildQuizPayload = async (lmsId, payload, existing) => {
     max_attempts: maxAttempts,
     scoring_mode: scoringMode,
     cooldown_minutes: cooldownMinutes,
+    standalone_enabled: standaloneEnabled,
     questions: questionObjectIds,
     total_points: totalPoints
   };
@@ -175,6 +189,19 @@ const listQuizzes = async (adminId, lmsId) => {
   await getMembershipContext(adminId, lmsId);
   const quizzes = await findQuizzesByLMS(lmsId);
 
+  // Decision 25 — count course-section placements per quiz in a single pass so the
+  // admin list can proactively disable deletion of in-use quizzes.
+  const courses = await findCoursesByLMS(lmsId);
+  const usageByQuiz = new Map();
+  courses.forEach((course) => {
+    (course.Sections || []).forEach((section) => {
+      if (section.Section_Type === 'Quiz' && section.Resource_ID) {
+        const key = String(section.Resource_ID);
+        usageByQuiz.set(key, (usageByQuiz.get(key) || 0) + 1);
+      }
+    });
+  });
+
   return quizzes.map((quiz) => ({
     id: quiz._id,
     lmsId: quiz.LMS_ID,
@@ -182,7 +209,9 @@ const listQuizzes = async (adminId, lmsId) => {
     createdAt: quiz.created_at,
     totalPoints: quiz.total_points ?? 0,
     timeLimit: quiz.time_limit ?? null,
-    questionCount: (quiz.questions || []).length
+    questionCount: (quiz.questions || []).length,
+    standaloneEnabled: Boolean(quiz.standalone_enabled),
+    usageCount: usageByQuiz.get(String(quiz._id)) || 0
   }));
 };
 

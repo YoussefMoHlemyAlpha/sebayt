@@ -456,6 +456,12 @@ export const getCoursePublishChecks = async (lmsId, courseId) => {
   );
 };
 
+export const getCoursePricingCoverage = async (lmsId, courseId) => {
+  return authedRequest(
+    `/courses/${courseId}/pricing-coverage?lmsId=${encodeURIComponent(lmsId)}`
+  );
+};
+
 // Move a course between Draft / Published / Archived. Throws with `error.checks`
 // (422) when publishing a course that fails the validity checks.
 export const setCourseStatus = async (lmsId, courseId, status) => {
@@ -469,6 +475,10 @@ export const setCourseStatus = async (lmsId, courseId, status) => {
 
 export const getBundles = async (lmsId) => {
   return authedRequest(`/bundles?lmsId=${encodeURIComponent(lmsId)}`);
+};
+
+export const getBundle = async (lmsId, bundleId) => {
+  return authedRequest(`/bundles/${bundleId}?lmsId=${encodeURIComponent(lmsId)}`);
 };
 
 export const createBundle = async (payload) => {
@@ -488,6 +498,25 @@ export const updateBundle = async (bundleId, payload) => {
 export const deleteBundle = async (lmsId, bundleId) => {
   return authedRequest(`/bundles/${bundleId}?lmsId=${encodeURIComponent(lmsId)}`, {
     method: 'DELETE'
+  });
+};
+
+export const getBundlePublishChecks = async (lmsId, bundleId) => {
+  return authedRequest(
+    `/bundles/${bundleId}/publish-checks?lmsId=${encodeURIComponent(lmsId)}`
+  );
+};
+
+export const getBundlePricingCoverage = async (lmsId, bundleId) => {
+  return authedRequest(
+    `/bundles/${bundleId}/pricing-coverage?lmsId=${encodeURIComponent(lmsId)}`
+  );
+};
+
+export const setBundleStatus = async (lmsId, bundleId, status) => {
+  return authedRequest(`/bundles/${bundleId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lmsId, status })
   });
 };
 
@@ -754,7 +783,7 @@ export const createMediaFile = async (payload) => {
   });
 };
 
-export const uploadMediaFile = async (lmsId, file, title) => {
+export const uploadMediaFile = async (lmsId, file, title, durationSeconds) => {
   const session = readSession();
   const token = session && session.token;
   const formData = new FormData();
@@ -764,6 +793,9 @@ export const uploadMediaFile = async (lmsId, file, title) => {
 
   if (title) {
     formData.append('title', title);
+  }
+  if (durationSeconds != null) {
+    formData.append('durationSeconds', String(durationSeconds));
   }
 
   const response = await fetch(`${API_BASE_URL}/mediafiles/upload`, {
@@ -797,29 +829,11 @@ export const deleteMediaFile = async (lmsId, mediaFileId) => {
 };
 
 // ----- Learning outcomes -----
+// Standardized platform-wide (Bloom's taxonomy), seeded server-side. Read-only:
+// admins reference them when tagging questions but cannot create/edit/delete.
 
-export const getLearningOutcomes = async (lmsId) => {
-  return authedRequest(`/learning-outcomes?lmsId=${encodeURIComponent(lmsId)}`);
-};
-
-export const createLearningOutcome = async (payload) => {
-  return authedRequest('/learning-outcomes', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-};
-
-export const updateLearningOutcome = async (outcomeId, payload) => {
-  return authedRequest(`/learning-outcomes/${outcomeId}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  });
-};
-
-export const deleteLearningOutcome = async (lmsId, outcomeId) => {
-  return authedRequest(`/learning-outcomes/${outcomeId}?lmsId=${encodeURIComponent(lmsId)}`, {
-    method: 'DELETE'
-  });
+export const getLearningOutcomes = async () => {
+  return authedRequest('/learning-outcomes');
 };
 
 // ----- Questions -----

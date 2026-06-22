@@ -1,17 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { use } from 'react';
 import Link from 'next/link';
 import SiteShell from '@/components/SiteShell';
 
-function Success() {
-  const [tx, setTx] = useState('');
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setTx(params.get('tx') || '');
-  }, []);
-
+function Success({ tx }) {
   return (
     <main className="site-cart">
       <div className="site-cart-empty">
@@ -28,6 +21,8 @@ function Success() {
   );
 }
 
-export default function CheckoutSuccessPage() {
-  return <SiteShell requireAuth>{() => <Success />}</SiteShell>;
+export default function CheckoutSuccessPage({ searchParams }) {
+  const params = use(searchParams);
+  const tx = String(params?.tx || '');
+  return <SiteShell requireAuth>{() => <Success tx={tx} />}</SiteShell>;
 }

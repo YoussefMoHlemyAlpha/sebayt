@@ -41,9 +41,12 @@ const courseSchema = new Schema(
     },
     Thumbnail: { type: String },
     Date_added: { type: Date, default: Date.now },
+    // Storefront publication date. Older published courses fall back to
+    // Date_added until they are published again.
+    Published_at: { type: Date },
     Description: { type: String },
-    Instructor_ID: { type: ObjectId, ref: 'Instructor' },
-    Category_ID: { type: ObjectId, ref: 'Category' },
+    Instructor_ID: { type: ObjectId, ref: 'Instructor', default: null },
+    Category_ID: { type: ObjectId, ref: 'Category', default: null },
     Certificate_Template_ID: { type: ObjectId, ref: 'CertificateTemplate' },
     Prerequisites: [{ type: ObjectId, ref: 'Course' }],
     Sections: [courseSectionSchema]
@@ -60,7 +63,7 @@ const createCourse = async (data) => {
 const findCoursesByLMS = async (lmsId) => {
   return Course.find({ LMS_ID: lmsId })
     .populate('Category_ID', 'Category_Name')
-    .populate('Instructor_ID', 'Name')
+    .populate('Instructor_ID', 'Name Photo Description')
     .sort({ Date_added: -1 });
 };
 
@@ -68,14 +71,14 @@ const findCoursesByLMS = async (lmsId) => {
 const findPublishedCoursesByLMS = async (lmsId) => {
   return Course.find({ LMS_ID: lmsId, status: 'Published' })
     .populate('Category_ID', 'Category_Name')
-    .populate('Instructor_ID', 'Name')
+    .populate('Instructor_ID', 'Name Photo Description')
     .sort({ Date_added: -1 });
 };
 
 const findCourseById = async (lmsId, courseId) => {
   return Course.findOne({ _id: courseId, LMS_ID: lmsId })
     .populate('Category_ID', 'Category_Name')
-    .populate('Instructor_ID', 'Name')
+    .populate('Instructor_ID', 'Name Photo Description')
     .populate('Certificate_Template_ID', 'Name');
 };
 
@@ -89,7 +92,7 @@ const updateCourse = async (lmsId, courseId, data) => {
     runValidators: true
   })
     .populate('Category_ID', 'Category_Name')
-    .populate('Instructor_ID', 'Name')
+    .populate('Instructor_ID', 'Name Photo Description')
     .populate('Certificate_Template_ID', 'Name');
 };
 

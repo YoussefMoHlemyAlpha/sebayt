@@ -3,28 +3,20 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const {
   listLearningOutcomes,
-  getLearningOutcome,
-  createLearningOutcomeForLms,
-  updateLearningOutcomeForLms,
-  deleteLearningOutcomeForLms
+  getLearningOutcome
 } = require('../services/learningOutcomeService');
+
+/**
+ * Learning outcomes are a standardized, platform-wide set (Bloom's taxonomy),
+ * seeded via `seeders/learningOutcomes.seeder.js`. They are READ-ONLY here — no
+ * create/update/delete; admins only reference them when tagging questions.
+ */
 
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const data = await listLearningOutcomes(req.adminId, req.query.lmsId);
+    const data = await listLearningOutcomes();
 
     res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post('/', requireAuth, async (req, res, next) => {
-  try {
-    const { lmsId, ...payload } = req.body || {};
-    const data = await createLearningOutcomeForLms(req.adminId, lmsId, payload);
-
-    res.status(201).json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -32,28 +24,7 @@ router.post('/', requireAuth, async (req, res, next) => {
 
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
-    const data = await getLearningOutcome(req.adminId, req.query.lmsId, req.params.id);
-
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.put('/:id', requireAuth, async (req, res, next) => {
-  try {
-    const { lmsId, ...payload } = req.body || {};
-    const data = await updateLearningOutcomeForLms(req.adminId, lmsId, req.params.id, payload);
-
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.delete('/:id', requireAuth, async (req, res, next) => {
-  try {
-    const data = await deleteLearningOutcomeForLms(req.adminId, req.query.lmsId, req.params.id);
+    const data = await getLearningOutcome(req.params.id);
 
     res.json({ success: true, data });
   } catch (error) {

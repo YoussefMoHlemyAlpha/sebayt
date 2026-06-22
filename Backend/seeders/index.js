@@ -21,10 +21,12 @@ const { seedCourseAuthoring } = require('./backfillCourseAuthoring.seeder');
 const { seedGatewayIds } = require('./backfillGatewayIds.seeder');
 const { seedProtectedMedia } = require('./migrateProtectedMedia.seeder');
 const { seedDomains } = require('./migrateDomains.seeder');
+const { seedLearningOutcomes } = require('./learningOutcomes.seeder');
 
 // Ordered list of seeders that must run before the platform is usable.
 const seeders = [
   { name: 'Payment gateways', run: seedPaymentGateways },
+  { name: 'Learning outcomes (standardized Bloom\'s taxonomy)', run: seedLearningOutcomes },
   { name: 'Course authoring backfill (status + stable section ids)', run: seedCourseAuthoring },
   { name: 'Client gateway id backfill (Decision 40)', run: seedGatewayIds },
   { name: 'Protected media/cert migration (Decision 44/45)', run: seedProtectedMedia },

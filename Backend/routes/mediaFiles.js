@@ -26,7 +26,13 @@ router.post('/upload', requireAuth, handleUpload, async (req, res, next) => {
   try {
     const lmsId = req.body?.lmsId || req.query.lmsId;
     const title = req.body?.title;
-    const data = await createMediaFileFromUpload(req.adminId, lmsId, req.file, title);
+    const data = await createMediaFileFromUpload(
+      req.adminId,
+      lmsId,
+      req.file,
+      title,
+      req.body?.durationSeconds
+    );
 
     res.status(201).json({ success: true, data });
   } catch (error) {

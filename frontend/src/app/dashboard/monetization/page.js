@@ -25,7 +25,8 @@ const emptyForm = () => ({
   price: 0,
   policyType: 'LIFETIME',
   durationDays: 30,
-  fixedEndDate: ''
+  fixedEndDate: '',
+  allowExtensionRequest: false
 });
 
 const policyLabel = (policy) => {
@@ -111,17 +112,30 @@ export default function MonetizationPage() {
       durationDays: plan.defaultPolicy ? plan.defaultPolicy.duration_days || 30 : 30,
       fixedEndDate: plan.defaultPolicy && plan.defaultPolicy.fixed_end_date
         ? String(plan.defaultPolicy.fixed_end_date).slice(0, 10)
-        : ''
+        : '',
+      allowExtensionRequest: Boolean(
+        plan.defaultPolicy && plan.defaultPolicy.allow_extension_request
+      )
     });
     setModalOpen(true);
   };
 
   const buildPolicy = () => {
     if (form.policyType === 'EXPIRES_AFTER_X') {
-      return { type: 'EXPIRES_AFTER_X', duration_days: Number(form.durationDays) };
+      return {
+        type: 'EXPIRES_AFTER_X',
+        duration_days: Number(form.durationDays),
+        allow_extension_request:
+          form.monetization_type !== 'SUBSCRIPTION' && form.allowExtensionRequest
+      };
     }
     if (form.policyType === 'ENDS_ON_DATE') {
-      return { type: 'ENDS_ON_DATE', fixed_end_date: form.fixedEndDate };
+      return {
+        type: 'ENDS_ON_DATE',
+        fixed_end_date: form.fixedEndDate,
+        allow_extension_request:
+          form.monetization_type !== 'SUBSCRIPTION' && form.allowExtensionRequest
+      };
     }
     return { type: 'LIFETIME' };
   };
@@ -231,7 +245,13 @@ export default function MonetizationPage() {
                     </td>
                     <td className="px-5 py-4 text-gray-200">{plan.name || '—'}{plan.archived ? <span className="ml-2 rounded bg-brand-blue-lighter/60 px-2 py-0.5 text-xs">Archived</span> : null}</td>
                     <td className="px-5 py-4 text-gray-300">{plan.monetizationType}</td>
-                    <td className="px-5 py-4 text-gray-300">{policyLabel(plan.defaultPolicy)}</td>
+                    <td className="px-5 py-4 text-gray-300">
+                      <div>{policyLabel(plan.defaultPolicy)}</div>
+                      {plan.monetizationType !== 'SUBSCRIPTION' &&
+                      plan.defaultPolicy?.allow_extension_request ? (
+                        <div className="mt-1 text-xs text-green-300">Extensions allowed</div>
+                      ) : null}
+                    </td>
                     <td className="px-5 py-4 font-medium text-white">{plan.price <= 0 ? 'Free' : `${currentLms.currency || ''} ${plan.price}`}</td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
@@ -318,6 +338,30 @@ export default function MonetizationPage() {
                   <label className="mb-1.5 block text-sm text-gray-300">Access ends on</label>
                   <input type="date" value={form.fixedEndDate} onChange={(e) => setForm((p) => ({ ...p, fixedEndDate: e.target.value }))} className={inputClassName} />
                 </div>
+              ) : null}
+
+              {form.monetization_type !== 'SUBSCRIPTION' && form.policyType !== 'LIFETIME' ? (
+                <label className="flex items-start gap-3 rounded-lg border border-brand-blue-lighter/70 bg-brand-blue/30 p-3">
+                  <input
+                    type="checkbox"
+                    checked={form.allowExtensionRequest}
+                    onChange={(event) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        allowExtensionRequest: event.target.checked
+                      }))
+                    }
+                    className="mt-1 accent-[#FFD700]"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-white">
+                      Allow extension requests
+                    </span>
+                    <span className="mt-1 block text-xs text-gray-400">
+                      Students can ask for more time from the purchased course page. An LMS admin must approve or decline each request.
+                    </span>
+                  </span>
+                </label>
               ) : null}
 
               <div className="flex gap-3 pt-2">

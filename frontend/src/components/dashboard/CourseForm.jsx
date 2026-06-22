@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import Link from 'next/link';
 import { inputClassName } from '@/components/dashboard/formStyles';
+import { uploadMediaFile } from '@/lib/api';
 
 const SECTION_TYPES = ['Video', 'Content', 'Quiz'];
 
@@ -25,6 +26,27 @@ const emptySection = () => ({
   sectionPrerequisites: []
 });
 
+const readVideoDuration = (file) =>
+  new Promise((resolve) => {
+    if (!file?.type?.startsWith('video/')) {
+      resolve(null);
+      return;
+    }
+    const video = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : null;
+      URL.revokeObjectURL(objectUrl);
+      resolve(duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    video.src = objectUrl;
+  });
+
 export default function CourseForm({
   lmsId,
   initialValues,
@@ -32,18 +54,24 @@ export default function CourseForm({
   onSubmit,
   submitLabel,
   cancelHref,
-  enrolledCount = 0
+  enrolledCount = 0,
+  wizardMode = false,
+  onWizardStepChange,
+  initialAuthoringStep = 1
 }) {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [thumbnailPreview, setThumbnailPreview] = useState(initialValues?.thumbnail || '');
+  const [authoringStep, setAuthoringStep] = useState(initialAuthoringStep);
+  const [availableMediaFiles, setAvailableMediaFiles] = useState(
+    formOptions?.mediaFiles || []
+  );
 
   const {
     register,
     control,
     handleSubmit,
-    watch,
     setValue,
+    trigger,
     reset,
     formState: { errors }
   } = useForm({
@@ -68,11 +96,16 @@ export default function CourseForm({
     keyName: '_rhfId'
   });
 
-  const watchedSections = watch('sections');
-  const watchedPrerequisites = watch('prerequisites') || [];
+  const watchedSections = useWatch({ control, name: 'sections' });
+  const watchedPrerequisites = useWatch({ control, name: 'prerequisites' }) || [];
+  const thumbnailPreview = useWatch({ control, name: 'thumbnail' }) || '';
 
   useEffect(() => {
-    if (initialValues) {
+    if (!initialValues) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
       reset({
         title: '',
         description: '',
@@ -84,9 +117,23 @@ export default function CourseForm({
         sections: [emptySection()],
         ...initialValues
       });
-      setThumbnailPreview(initialValues.thumbnail || '');
-    }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [initialValues, reset]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setAvailableMediaFiles(formOptions?.mediaFiles || []),
+      0
+    );
+    return () => window.clearTimeout(timer);
+  }, [formOptions?.mediaFiles]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAuthoringStep(initialAuthoringStep), 0);
+    return () => window.clearTimeout(timer);
+  }, [initialAuthoringStep]);
 
   const handleThumbnailFile = (event) => {
     const file = event.target.files && event.target.files[0];
@@ -99,8 +146,7 @@ export default function CourseForm({
 
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : '';
-      setValue('thumbnail', result);
-      setThumbnailPreview(result);
+      setValue('thumbnail', result, { shouldDirty: true });
     };
 
     reader.readAsDataURL(file);
@@ -128,6 +174,37 @@ export default function CourseForm({
     remove(index);
   };
 
+  const continueToContent = async () => {
+    const valid = await trigger('title');
+    if (!valid) {
+      return;
+    }
+    setAuthoringStep(2);
+    onWizardStepChange?.(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const returnToDetails = () => {
+    setAuthoringStep(1);
+    onWizardStepChange?.(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const uploadSectionMedia = async (file, title) => {
+    const durationSeconds = await readVideoDuration(file);
+    const uploaded = await uploadMediaFile(
+      lmsId,
+      file,
+      title || file.name,
+      durationSeconds
+    );
+    setAvailableMediaFiles((previous) => [
+      uploaded,
+      ...previous.filter((item) => String(item.id) !== String(uploaded.id))
+    ]);
+    return uploaded;
+  };
+
   const submitForm = async (values) => {
     setSubmitting(true);
     setSubmitError('');
@@ -138,9 +215,10 @@ export default function CourseForm({
         title: values.title,
         description: values.description,
         thumbnail: values.thumbnail,
-        categoryId: values.categoryId || undefined,
-        instructorId: values.instructorId || undefined,
-        certificateTemplateId: values.certificateTemplateId || undefined,
+        // `null` intentionally clears an existing optional assignment.
+        categoryId: values.categoryId || null,
+        instructorId: values.instructorId || null,
+        certificateTemplateId: values.certificateTemplateId || null,
         prerequisites: values.prerequisites || [],
         sections: (values.sections || []).map((section) => {
           const byId = new Map((values.sections || []).map((s) => [String(s.id), s]));
@@ -181,6 +259,7 @@ export default function CourseForm({
         </p>
       ) : null}
 
+      {(!wizardMode || authoringStep === 1) ? (
       <section className="glass-panel rounded-2xl p-6">
         <h2 className="font-display text-xl font-bold text-white">Basic information</h2>
         <p className="mt-1 text-sm text-gray-400">Title, description, and thumbnail for the course.</p>
@@ -214,10 +293,6 @@ export default function CourseForm({
               {...register('thumbnail')}
               placeholder="https://example.com/thumbnail.jpg"
               className={inputClassName}
-              onChange={(event) => {
-                register('thumbnail').onChange(event);
-                setThumbnailPreview(event.target.value);
-              }}
             />
           </div>
 
@@ -234,6 +309,7 @@ export default function CourseForm({
 
           {thumbnailPreview ? (
             <div className="md:col-span-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={thumbnailPreview}
                 alt="Thumbnail preview"
@@ -243,14 +319,23 @@ export default function CourseForm({
           ) : null}
         </div>
       </section>
+      ) : null}
 
+      {(!wizardMode || authoringStep === 1) ? (
       <section className="glass-panel rounded-2xl p-6">
         <h2 className="font-display text-xl font-bold text-white">Relationships</h2>
-        <p className="mt-1 text-sm text-gray-400">Link category, instructor, and certificate template.</p>
+        <p className="mt-1 text-sm text-gray-400">
+          Link optional course relationships. A certificate is only issued when a template is selected.
+        </p>
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           <div>
-            <label className="mb-1.5 block text-sm text-gray-300">Category</label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label className="block text-sm text-gray-300">Category</label>
+              <span className="rounded-full bg-brand-blue-lighter/60 px-2 py-0.5 text-[11px] text-gray-400">
+                Optional
+              </span>
+            </div>
             <select {...register('categoryId')} className={inputClassName}>
               <option value="" className="bg-brand-blue">
                 No category
@@ -261,11 +346,18 @@ export default function CourseForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-gray-500">Required to publish to the storefront.</p>
+            <p className="mt-1 text-xs text-gray-500">
+              Leave empty to publish the course without a category.
+            </p>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm text-gray-300">Instructor</label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label className="block text-sm text-gray-300">Instructor</label>
+              <span className="rounded-full bg-brand-blue-lighter/60 px-2 py-0.5 text-[11px] text-gray-400">
+                Optional
+              </span>
+            </div>
             <select {...register('instructorId')} className={inputClassName}>
               <option value="" className="bg-brand-blue">
                 No instructor
@@ -276,13 +368,21 @@ export default function CourseForm({
                 </option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-gray-500">
+              Leave empty when the course has no assigned instructor.
+            </p>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm text-gray-300">Certificate template</label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label className="block text-sm text-gray-300">Certificate template</label>
+              <span className="rounded-full bg-brand-blue-lighter/60 px-2 py-0.5 text-[11px] text-gray-400">
+                Optional
+              </span>
+            </div>
             <select {...register('certificateTemplateId')} className={inputClassName}>
               <option value="" className="bg-brand-blue">
-                No template
+                No certificate for this course
               </option>
               {(formOptions?.certificateTemplates || []).map((item) => (
                 <option key={item.id} value={item.id} className="bg-brand-blue">
@@ -290,10 +390,15 @@ export default function CourseForm({
                 </option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-gray-500">
+              Students can complete the course normally without receiving a certificate.
+            </p>
           </div>
         </div>
       </section>
+      ) : null}
 
+      {(!wizardMode || authoringStep === 1) ? (
       <section className="glass-panel rounded-2xl p-6">
         <h2 className="font-display text-xl font-bold text-white">Course prerequisites</h2>
         <p className="mt-1 text-sm text-gray-400">
@@ -329,7 +434,9 @@ export default function CourseForm({
           </div>
         )}
       </section>
+      ) : null}
 
+      {(!wizardMode || authoringStep === 2) ? (
       <section className="glass-panel rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -358,8 +465,10 @@ export default function CourseForm({
               inputClassName={inputClassName}
               watchedSection={watchedSections?.[index]}
               allSections={watchedSections || []}
-              mediaFiles={formOptions?.mediaFiles || []}
+              mediaFiles={availableMediaFiles}
               quizzes={formOptions?.quizzes || []}
+              setValue={setValue}
+              onUploadMedia={uploadSectionMedia}
               onMoveUp={() => move(index, index - 1)}
               onMoveDown={() => move(index, index + 1)}
               onRemove={() => removeSection(index)}
@@ -367,6 +476,7 @@ export default function CourseForm({
           ))}
         </div>
       </section>
+      ) : null}
 
       {submitError ? (
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -375,9 +485,20 @@ export default function CourseForm({
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        <button type="submit" disabled={submitting} className="btn-primary px-6 py-2.5 disabled:opacity-60">
-          {submitting ? 'Saving…' : submitLabel}
-        </button>
+        {wizardMode && authoringStep === 1 ? (
+          <button type="button" onClick={continueToContent} className="btn-primary px-6 py-2.5">
+            Continue to content →
+          </button>
+        ) : (
+          <button type="submit" disabled={submitting} className="btn-primary px-6 py-2.5 disabled:opacity-60">
+            {submitting ? 'Saving draft…' : submitLabel}
+          </button>
+        )}
+        {wizardMode && authoringStep === 2 ? (
+          <button type="button" onClick={returnToDetails} className="btn-secondary px-6 py-2.5 text-sm">
+            ← Course details
+          </button>
+        ) : null}
         <Link href={cancelHref} className="btn-secondary px-6 py-2.5 text-sm">
           Cancel
         </Link>
@@ -396,10 +517,14 @@ function SectionEditor({
   allSections,
   mediaFiles,
   quizzes,
+  setValue,
+  onUploadMedia,
   onMoveUp,
   onMoveDown,
   onRemove
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const {
     fields: prerequisiteFields,
     append: appendPrerequisite,
@@ -427,6 +552,45 @@ function SectionEditor({
   }));
 
   const sectionTypeById = new Map(allSections.map((s) => [String(s.id), s.sectionType]));
+
+  const handleInlineUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || isQuizSection) {
+      return;
+    }
+
+    const detectedType = file.type.startsWith('video/') ? 'Video' : 'Content';
+    if (detectedType !== SECTION_MEDIA_TYPES[sectionType]) {
+      setUploadError(
+        sectionType === 'Video'
+          ? 'Choose a video file for a Video section.'
+          : 'Choose a document or image for a Content section.'
+      );
+      return;
+    }
+
+    setUploading(true);
+    setUploadError('');
+    try {
+      const uploaded = await onUploadMedia(
+        file,
+        watchedSection?.sectionTitle || file.name
+      );
+      if (uploaded.fileType !== SECTION_MEDIA_TYPES[sectionType]) {
+        throw new Error(
+          `This file was detected as ${uploaded.fileType}. Choose a ${sectionType.toLowerCase()} file.`
+        );
+      }
+      setValue(`sections.${index}.resourceId`, String(uploaded.id), {
+        shouldDirty: true
+      });
+    } catch (error) {
+      setUploadError(error.message || 'Could not upload this file');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="rounded-xl border border-brand-blue-lighter/70 bg-brand-blue/35 p-5">
@@ -485,10 +649,32 @@ function SectionEditor({
         </div>
 
         <div className="md:col-span-2">
-          <label className="mb-1.5 block text-sm text-gray-300">
-            {isQuizSection ? 'Quiz' : 'Media file'}
-          </label>
-          <select {...register(`sections.${index}.resourceId`)} className={inputClassName}>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-sm text-gray-300">
+              {isQuizSection ? 'Quiz' : 'Lesson resource'}
+            </label>
+            {!isQuizSection ? (
+              <label className="cursor-pointer rounded-lg border border-brand-gold/40 bg-brand-gold/10 px-3 py-1.5 text-xs font-medium text-brand-gold transition hover:bg-brand-gold/15">
+                {uploading ? 'Uploading…' : 'Upload new file'}
+                <input
+                  type="file"
+                  disabled={uploading}
+                  accept={
+                    sectionType === 'Video'
+                      ? 'video/mp4,video/webm,video/quicktime'
+                      : '.pdf,.ppt,.pptx,.doc,.docx,.txt,image/*'
+                  }
+                  onChange={handleInlineUpload}
+                  className="sr-only"
+                />
+              </label>
+            ) : null}
+          </div>
+          <select
+            {...register(`sections.${index}.resourceId`)}
+            value={watchedSection?.resourceId || ''}
+            className={inputClassName}
+          >
             <option value="" className="bg-brand-blue">
               {isQuizSection ? 'No quiz selected' : 'No media file selected'}
             </option>
@@ -504,11 +690,12 @@ function SectionEditor({
             {resourceOptions.length === 0
               ? isQuizSection
                 ? 'No quizzes created yet. Add quizzes under Assessment builder.'
-                : `No ${sectionType.toLowerCase()} media files uploaded yet. Add files under Media library.`
+                : `No ${sectionType.toLowerCase()} files yet. Upload one here to continue.`
               : isQuizSection
                 ? 'Showing quizzes from your assessment builder.'
-                : `Showing media files compatible with ${sectionType} sections.`}
+                : `Select a previously uploaded file, or upload a new one without leaving the course.`}
           </p>
+          {uploadError ? <p className="mt-2 text-xs text-red-300">{uploadError}</p> : null}
         </div>
       </div>
 

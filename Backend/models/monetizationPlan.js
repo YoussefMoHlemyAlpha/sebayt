@@ -8,7 +8,7 @@ const defaultPolicySchema = new Schema(
     type: String,
     duration_days: Number,
     fixed_end_date: Date,
-    allow_extension_request: Boolean
+    allow_extension_request: { type: Boolean, default: false }
   },
   { _id: false }
 );

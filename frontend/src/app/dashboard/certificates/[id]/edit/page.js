@@ -75,7 +75,7 @@ export default function EditCertificatePage() {
   }
 
   return (
-    <>
+    <div className="min-w-0">
       <header className="border-b border-brand-blue-lighter/60 pb-6">
         <h1 className="font-display text-3xl font-extrabold text-white md:text-4xl">Edit certificate template</h1>
         <p className="mt-2 text-gray-400">Update the design for {currentLms.name}.</p>
@@ -87,7 +87,7 @@ export default function EditCertificatePage() {
         </p>
       ) : null}
 
-      <div className="mt-8">
+      <div className="mt-8 min-w-0">
         {loading ? (
           <p className="text-sm text-gray-400">Loading template…</p>
         ) : template ? (
@@ -102,6 +102,6 @@ export default function EditCertificatePage() {
           <p className="text-sm text-gray-400">Template not found.</p>
         )}
       </div>
-    </>
+    </div>
   );
 }

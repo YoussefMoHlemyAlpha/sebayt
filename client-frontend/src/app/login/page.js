@@ -109,7 +109,10 @@ export default async function LoginPage({ searchParams }) {
             <LoginForm tenant={tenant} redirectTo={redirectTo} />
 
             <p className="site-auth-alt">
-              New here? <Link href="/signup">Create an account</Link>
+              New here?{' '}
+              <Link href={`/signup?next=${encodeURIComponent(redirectTo)}`}>
+                Create an account
+              </Link>
             </p>
           </div>
         </div>

@@ -16,7 +16,7 @@ const acceptFor = (field) => {
     .join(',');
 };
 
-export default function SignupForm({ tenant, fields }) {
+export default function SignupForm({ tenant, fields, redirectTo = '/' }) {
   const router = useRouter();
 
   const [core, setCore] = useState({
@@ -31,6 +31,20 @@ export default function SignupForm({ tenant, fields }) {
   const [uploading, setUploading] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  const fieldIdForError = (key) => {
+    if (key === 'email') return 'su-email';
+    if (key === 'password') return 'su-password';
+    if (key === 'confirm') return 'su-confirm';
+    return `su-${key}`;
+  };
+
+  const focusFirstError = (errorMap) => {
+    const firstKey = Object.keys(errorMap)[0];
+    if (!firstKey) return;
+    window.setTimeout(() => document.getElementById(fieldIdForError(firstKey))?.focus(), 0);
+  };
 
   const setValue = (key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -79,6 +93,8 @@ export default function SignupForm({ tenant, fields }) {
 
     if (!core.email.trim()) {
       next.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(core.email.trim())) {
+      next.email = 'Enter a valid email address';
     }
     if (!core.password || core.password.length < 8) {
       next.password = 'Password must be at least 8 characters';
@@ -95,6 +111,7 @@ export default function SignupForm({ tenant, fields }) {
     });
 
     setErrors(next);
+    focusFirstError(next);
     return Object.keys(next).length === 0;
   };
 
@@ -132,7 +149,7 @@ export default function SignupForm({ tenant, fields }) {
       });
 
       saveStudentSession(data.token, data.student);
-      router.replace('/');
+      router.replace(redirectTo);
       router.refresh();
     } catch (submitError) {
       if (submitError.validationErrors) {
@@ -144,6 +161,7 @@ export default function SignupForm({ tenant, fields }) {
         });
         setErrors((prev) => ({ ...prev, ...mapped }));
         setFormError('Please fix the highlighted fields.');
+        focusFirstError(mapped);
       } else {
         setFormError(submitError.message || 'Could not create your account');
       }
@@ -154,7 +172,20 @@ export default function SignupForm({ tenant, fields }) {
 
   return (
     <form className="site-form" onSubmit={handleSubmit} noValidate>
-      {formError ? <p className="site-form-error">{formError}</p> : null}
+      {formError ? (
+        <div className="site-form-error" role="alert" aria-live="assertive">
+          <strong>{formError}</strong>
+          {Object.keys(errors).length > 0 ? (
+            <ul>
+              {Object.entries(errors).filter(([, message]) => message).map(([key, message]) => (
+                <li key={key}>
+                  <a href={`#${fieldIdForError(key)}`}>{message}</a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="site-field">
         <label className="site-label" htmlFor="su-name">Full name</label>
@@ -182,10 +213,11 @@ export default function SignupForm({ tenant, fields }) {
             setErrors((prev) => ({ ...prev, email: undefined }));
           }}
           aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? 'su-email-error' : undefined}
           placeholder="you@example.com"
           autoComplete="email"
         />
-        {errors.email ? <p className="site-field-error">{errors.email}</p> : null}
+        {errors.email ? <p id="su-email-error" className="site-field-error">{errors.email}</p> : null}
       </div>
 
       <div className="site-field">
@@ -204,20 +236,27 @@ export default function SignupForm({ tenant, fields }) {
         <label className="site-label" htmlFor="su-password">
           Password<span className="site-required">*</span>
         </label>
-        <input
-          id="su-password"
-          type="password"
-          className="site-input"
-          value={core.password}
-          onChange={(event) => {
-            setCore((prev) => ({ ...prev, password: event.target.value }));
-            setErrors((prev) => ({ ...prev, password: undefined }));
-          }}
-          aria-invalid={Boolean(errors.password)}
-          placeholder="At least 8 characters"
-          autoComplete="new-password"
-        />
-        {errors.password ? <p className="site-field-error">{errors.password}</p> : null}
+        <div className="site-password-control">
+          <input
+            id="su-password"
+            type={showPassword ? 'text' : 'password'}
+            className="site-input"
+            value={core.password}
+            onChange={(event) => {
+              setCore((prev) => ({ ...prev, password: event.target.value }));
+              setErrors((prev) => ({ ...prev, password: undefined }));
+            }}
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? 'su-password-error' : 'su-password-help'}
+            placeholder="At least 8 characters"
+            autoComplete="new-password"
+          />
+          <button type="button" onClick={() => setShowPassword((value) => !value)}>
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
+        <p id="su-password-help" className="site-help">Use at least 8 characters.</p>
+        {errors.password ? <p id="su-password-error" className="site-field-error">{errors.password}</p> : null}
       </div>
 
       <div className="site-field">
@@ -226,7 +265,7 @@ export default function SignupForm({ tenant, fields }) {
         </label>
         <input
           id="su-confirm"
-          type="password"
+          type={showPassword ? 'text' : 'password'}
           className="site-input"
           value={core.confirm}
           onChange={(event) => {
@@ -234,9 +273,10 @@ export default function SignupForm({ tenant, fields }) {
             setErrors((prev) => ({ ...prev, confirm: undefined }));
           }}
           aria-invalid={Boolean(errors.confirm)}
+          aria-describedby={errors.confirm ? 'su-confirm-error' : undefined}
           autoComplete="new-password"
         />
-        {errors.confirm ? <p className="site-field-error">{errors.confirm}</p> : null}
+        {errors.confirm ? <p id="su-confirm-error" className="site-field-error">{errors.confirm}</p> : null}
       </div>
 
       {fields.length > 0 ? (
@@ -255,7 +295,16 @@ export default function SignupForm({ tenant, fields }) {
             </label>
 
             {field.fieldType === 'checkbox' ? (
-              <div className="site-checkbox-group">
+              <fieldset
+                id={`su-${field.uniqueKey}`}
+                className="site-checkbox-fieldset"
+                aria-describedby={[
+                  field.description ? `su-${field.uniqueKey}-help` : '',
+                  error ? `su-${field.uniqueKey}-error` : ''
+                ].filter(Boolean).join(' ') || undefined}
+              >
+                <legend className="site-sr-only">{field.fieldName}</legend>
+                <div className="site-checkbox-group">
                 {(field.multiFields || []).map((option) => (
                   <label className="site-checkbox" key={option}>
                     <input
@@ -266,7 +315,8 @@ export default function SignupForm({ tenant, fields }) {
                     {option}
                   </label>
                 ))}
-              </div>
+                </div>
+              </fieldset>
             ) : field.fieldType === 'fileupload' ? (
               <div className="site-file">
                 <input
@@ -303,11 +353,23 @@ export default function SignupForm({ tenant, fields }) {
                   )
                 }
                 aria-invalid={Boolean(error)}
+                aria-describedby={[
+                  field.description ? `su-${field.uniqueKey}-help` : '',
+                  error ? `su-${field.uniqueKey}-error` : ''
+                ].filter(Boolean).join(' ') || undefined}
               />
             )}
 
-            {field.description ? <p className="site-help">{field.description}</p> : null}
-            {error ? <p className="site-field-error">{error}</p> : null}
+            {field.description ? (
+              <p id={`su-${field.uniqueKey}-help`} className="site-help">{field.description}</p>
+            ) : null}
+            {field.fieldType === 'fileupload' ? (
+              <p className="site-help">
+                Accepted: {(field.validation?.AllowedFileTypes || ['PDF', 'image']).join(', ')}.
+                Up to {field.validation?.maxFiles || 1} file{(field.validation?.maxFiles || 1) === 1 ? '' : 's'}.
+              </p>
+            ) : null}
+            {error ? <p id={`su-${field.uniqueKey}-error`} className="site-field-error">{error}</p> : null}
           </div>
         );
       })}

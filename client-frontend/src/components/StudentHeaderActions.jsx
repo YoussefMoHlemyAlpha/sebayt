@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   STUDENT_SESSION_EVENT,
   clearStudentSession,
@@ -13,8 +13,10 @@ import StudentNotificationBell from '@/components/StudentNotificationBell';
 
 export default function StudentHeaderActions() {
   const router = useRouter();
+  const menuRef = useRef(null);
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const syncSession = useCallback(() => {
     if (!isStudentSessionValid()) {
@@ -42,7 +44,32 @@ export default function StudentHeaderActions() {
     };
   }, [syncSession]);
 
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined;
+    }
+
+    const closeOnOutsideClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuOpen]);
+
   const signOut = () => {
+    setMenuOpen(false);
     clearStudentSession();
     router.replace('/');
     router.refresh();
@@ -65,11 +92,35 @@ export default function StudentHeaderActions() {
 
   return (
     <div className="site-header-actions">
-      <Link href="/profile">{session.student?.name || 'My profile'}</Link>
       <StudentNotificationBell />
-      <button type="button" className="site-button site-button-secondary" onClick={signOut}>
-        Sign out
-      </button>
+      <div className="site-account" ref={menuRef}>
+        <button
+          type="button"
+          className="site-account-trigger"
+          aria-expanded={menuOpen}
+          aria-controls="student-account-menu"
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          <span className="site-account-avatar" aria-hidden="true">
+            {(session.student?.name || session.student?.email || '?').slice(0, 1).toUpperCase()}
+          </span>
+          <span className="site-account-name">{session.student?.name || 'Account'}</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+
+        {menuOpen ? (
+          <div id="student-account-menu" className="site-account-menu">
+            <div className="site-account-summary">
+              <strong>{session.student?.name || 'Student'}</strong>
+              {session.student?.email ? <span>{session.student.email}</span> : null}
+            </div>
+            <Link href="/profile" onClick={() => setMenuOpen(false)}>Profile</Link>
+            <Link href="/certificates" onClick={() => setMenuOpen(false)}>Certificates</Link>
+            <Link href="/orders" onClick={() => setMenuOpen(false)}>Order history</Link>
+            <button type="button" onClick={signOut}>Sign out</button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

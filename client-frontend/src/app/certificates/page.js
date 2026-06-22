@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import StudentShell from '@/components/StudentShell';
 import { getMyCertificates, API_BASE_URL } from '@/lib/api';
+import AccountNav from '@/components/AccountNav';
 
 const fileHref = (url) => {
   if (!url || url.startsWith('http')) {
@@ -23,6 +25,7 @@ function Certificates({ tenant, token }) {
 
   return (
     <main className="site-learn">
+      <AccountNav />
       <div className="site-learn-head">
         <h1>Certificates</h1>
         <p>Certificates you’ve earned by completing courses.</p>
@@ -33,9 +36,11 @@ function Certificates({ tenant, token }) {
       {!certs ? (
         <p className="site-progress-label">Loading…</p>
       ) : certs.length === 0 ? (
-        <p className="site-progress-label">
-          No certificates yet — finish a course to earn one.
-        </p>
+        <div className="site-cart-empty">
+          <h2>No certificates yet</h2>
+          <p>Complete an eligible course to earn a certificate here.</p>
+          <Link href="/learn" className="site-button site-button-primary">Go to my learning</Link>
+        </div>
       ) : (
         <div className="site-course-grid-2">
           {certs.map((cert) => (
@@ -45,14 +50,14 @@ function Certificates({ tenant, token }) {
                 {cert.status === 'issued' ? (
                   <>
                     <p>Issued {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : ''}</p>
-                    <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <div className="site-certificate-actions">
                       <a
                         className="site-button site-button-primary"
                         href={fileHref(cert.fileUrl)}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Download PDF
+                        Open certificate
                       </a>
                       {cert.serial ? (
                         <a

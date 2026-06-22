@@ -20,9 +20,24 @@ import Link from 'next/link';
 import { useCart } from '@/components/CartProvider';
 import { formatPrice } from '@/lib/format';
 
-export default function BuyBox({ commerceEnabled, currency, plans = [], eligibility, assetType, courseId }) {
+export default function BuyBox({
+  commerceEnabled,
+  currency,
+  plans = [],
+  accessOptions,
+  eligibility,
+  assetType,
+  courseId,
+  variant = 'default'
+}) {
   const { requestBuy } = useCart();
-  const [selectedId, setSelectedId] = useState(plans[0] ? plans[0].id : null);
+  const optionGroups = accessOptions?.length
+    ? accessOptions.filter((group) => group.plans?.length)
+    : [{ type: assetType, name: 'Course access', plans }];
+  const allPlans = optionGroups.flatMap((group) =>
+    group.plans.map((plan) => ({ ...plan, scopeType: group.type, scopeName: group.name }))
+  );
+  const [selectedId, setSelectedId] = useState(allPlans[0] ? allPlans[0].id : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,7 +50,7 @@ export default function BuyBox({ commerceEnabled, currency, plans = [], eligibil
   }
 
   const state = eligibility ? eligibility.state : 'none';
-  const goToCourseHref = assetType === 'Course' && courseId ? `/learn/${courseId}` : '/learn';
+  const goToCourseHref = assetType === 'Course' && courseId ? `/courses/${courseId}` : '/learn';
 
   if (state === 'active') {
     return (
@@ -65,7 +80,7 @@ export default function BuyBox({ commerceEnabled, currency, plans = [], eligibil
     );
   }
 
-  if (plans.length === 0) {
+  if (allPlans.length === 0) {
     return (
       <div className="site-buybox">
         <p className="site-buybox-note">Not available right now.</p>
@@ -73,7 +88,7 @@ export default function BuyBox({ commerceEnabled, currency, plans = [], eligibil
     );
   }
 
-  const selected = plans.find((p) => p.id === selectedId) || plans[0];
+  const selected = allPlans.find((p) => p.id === selectedId) || allPlans[0];
   const isRenew = state === 'expired';
 
   const act = async (action) => {
@@ -88,32 +103,80 @@ export default function BuyBox({ commerceEnabled, currency, plans = [], eligibil
   };
 
   return (
-    <div className="site-buybox">
+    <div className={`site-buybox ${variant === 'course-reference' ? 'site-buybox-reference' : ''}`}>
       {isRenew ? <span className="site-buybox-note">Your access expired — renew to continue</span> : null}
 
-      {plans.length > 1 ? (
-        <div className="site-plan-selector" role="radiogroup" aria-label="Choose a plan">
-          {plans.map((plan) => (
-            <label key={plan.id} className={`site-plan-option ${plan.id === selected.id ? 'is-selected' : ''}`}>
+      <div className="site-buybox-intro">
+        <span className="site-buybox-kicker">{isRenew ? 'Restore access' : 'Choose how to enroll'}</span>
+        <strong>
+          {selected.isFree ? 'Free' : formatPrice(selected.price, currency)}
+        </strong>
+        <p>{selected.scopeName} · {selected.accessLabel}</p>
+      </div>
+
+      {variant === 'course-reference' ? (
+        <div className="site-reference-plan-list" role="radiogroup" aria-label="Choose an access plan">
+          {allPlans.map((plan, index) => (
+            <label
+              key={plan.id}
+              className={`site-reference-plan ${plan.id === selected.id ? 'is-selected' : ''}`}
+            >
               <input
                 type="radio"
                 name="plan"
                 checked={plan.id === selected.id}
                 onChange={() => setSelectedId(plan.id)}
               />
-              <span className="site-plan-option-main">
-                <strong>{plan.isFree ? 'Free' : formatPrice(plan.price, currency)}</strong>
-                <span>{plan.name || plan.accessLabel}</span>
+              <span className="site-reference-plan-copy">
+                <span>
+                  <small>{plan.scopeType} plan</small>
+                  {index === 0 ? <em>Best value</em> : null}
+                </span>
+                <strong>{plan.name || plan.scopeName}</strong>
+                <p>{plan.scopeName} · {plan.accessLabel}</p>
               </span>
+              <b>{plan.isFree ? 'Free' : formatPrice(plan.price, currency)}</b>
             </label>
           ))}
         </div>
-      ) : (
-        <div className="site-buybox-price">
-          <strong>{selected.isFree ? 'Free' : formatPrice(selected.price, currency)}</strong>
-          <span>{selected.name || selected.accessLabel}</span>
+      ) : allPlans.length > 1 || optionGroups.length > 1 ? (
+        <div className="site-plan-groups" role="radiogroup" aria-label="Choose an access plan">
+          {optionGroups.map((group) => (
+            <section key={`${group.type}:${group.id || 'platform'}`} className="site-plan-group">
+              <div className="site-plan-group-heading">
+                <span>{group.type}</span>
+                <strong>{group.name}</strong>
+                {group.description ? <p>{group.description}</p> : null}
+              </div>
+              <div className="site-plan-selector">
+                {group.plans.map((plan) => (
+                  <label
+                    key={plan.id}
+                    className={`site-plan-option ${plan.id === selected.id ? 'is-selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="plan"
+                      checked={plan.id === selected.id}
+                      onChange={() => setSelectedId(plan.id)}
+                    />
+                    <span className="site-plan-option-main">
+                      <span>{plan.name || plan.accessLabel}</span>
+                      <small>
+                        {plan.accessLabel}
+                        {plan.monetizationType
+                          ? ` · ${plan.monetizationType === 'ONE_TIME' ? 'One-time purchase' : plan.monetizationType}`
+                          : ''}
+                      </small>
+                    </span>
+                    <strong>{plan.isFree ? 'Free' : formatPrice(plan.price, currency)}</strong>
+                  </label>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
-      )}
+      ) : null}
 
       {error ? <p className="site-buybox-error" role="alert">{error}</p> : null}
 
@@ -147,6 +210,11 @@ export default function BuyBox({ commerceEnabled, currency, plans = [], eligibil
             </button>
           </>
         )}
+      </div>
+
+      <div className="site-buybox-assurance" aria-label="Access information">
+        <span>Access starts after enrollment</span>
+        {!selected.isFree ? <span>Final total confirmed before payment</span> : null}
       </div>
     </div>
   );

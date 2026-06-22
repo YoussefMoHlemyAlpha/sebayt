@@ -93,7 +93,7 @@ const verifyAssetOwnership = async (assetType, assetId, lmsId) => {
     }
 
     case 'Category': {
-      const Category = getCategory();
+      const { Category } = getCategory();
       const category = await Category.findById(assetId);
       if (!category) {
         throw createError(404, 'Category not found');
@@ -154,6 +154,7 @@ const createMonetizationPlan = async (adminId, lmsId, data) => {
   } else if (defaultPolicy && defaultPolicy.type) {
     validatePolicy(defaultPolicy, true);
   }
+  validateExtensionPolicy(defaultPolicy, monetizationType);
 
   // Verify asset ownership.
   if (assetType !== 'Platform') {
@@ -189,7 +190,8 @@ const tierSignature = (monetizationType, price, policy) => {
   const policyType = p.type || 'LIFETIME';
   const dur = policyType === 'EXPIRES_AFTER_X' ? p.duration_days || '' : '';
   const end = policyType === 'ENDS_ON_DATE' && p.fixed_end_date ? new Date(p.fixed_end_date).toISOString() : '';
-  return `${monetizationType}|${Number(price)}|${policyType}|${dur}|${end}`;
+  const extensions = p.allow_extension_request === true ? 'extensions' : 'no-extensions';
+  return `${monetizationType}|${Number(price)}|${policyType}|${dur}|${end}|${extensions}`;
 };
 
 // Throw 409 if a non-archived sibling plan on the same asset has an identical tier.
@@ -222,6 +224,24 @@ const validatePolicy = (defaultPolicy, required) => {
   }
   if (defaultPolicy.type === 'ENDS_ON_DATE' && !defaultPolicy.fixed_end_date) {
     throw createError(400, 'fixed_end_date is required for ENDS_ON_DATE policy');
+  }
+  if (
+    defaultPolicy.allow_extension_request !== undefined &&
+    typeof defaultPolicy.allow_extension_request !== 'boolean'
+  ) {
+    throw createError(400, 'allow_extension_request must be a boolean');
+  }
+};
+
+const validateExtensionPolicy = (defaultPolicy, monetizationType) => {
+  if (!defaultPolicy || defaultPolicy.allow_extension_request !== true) {
+    return;
+  }
+  if (monetizationType === 'SUBSCRIPTION') {
+    throw createError(400, 'Subscription plans cannot enable extension requests');
+  }
+  if (!defaultPolicy.type || defaultPolicy.type === 'LIFETIME') {
+    throw createError(400, 'Only expiring plans can enable extension requests');
   }
 };
 
@@ -263,6 +283,7 @@ const updateMonetizationPlan = async (adminId, lmsId, planId, data) => {
   if (payload.default_policy !== undefined) {
     const targetType = update.monetization_type || plan.monetization_type;
     validatePolicy(payload.default_policy, targetType !== 'SUBSCRIPTION');
+    validateExtensionPolicy(payload.default_policy, targetType);
     update.default_policy = payload.default_policy && payload.default_policy.type ? payload.default_policy : null;
   }
 
@@ -274,6 +295,7 @@ const updateMonetizationPlan = async (adminId, lmsId, planId, data) => {
   const effType = update.monetization_type || plan.monetization_type;
   const effPrice = update.price !== undefined ? update.price : plan.price;
   const effPolicy = update.default_policy !== undefined ? update.default_policy : plan.default_policy;
+  validateExtensionPolicy(effPolicy, effType);
   await assertNoDuplicateTier(
     lmsId,
     plan.asset_type,

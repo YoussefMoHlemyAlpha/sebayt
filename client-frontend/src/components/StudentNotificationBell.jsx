@@ -89,7 +89,8 @@ export default function StudentNotificationBell() {
 
   // Poll the unread count when a session is present.
   useEffect(() => {
-    loadUnread();
+    const timer = window.setTimeout(loadUnread, 0);
+    return () => window.clearTimeout(timer);
   }, [loadUnread]);
 
   // Close on outside click.
@@ -99,8 +100,17 @@ export default function StudentNotificationBell() {
         setOpen(false);
       }
     };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const toggle = () => {
@@ -167,6 +177,8 @@ export default function StudentNotificationBell() {
         className="site-notif-trigger"
         onClick={toggle}
         aria-label="Notifications"
+        aria-expanded={open}
+        aria-controls="student-notifications"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -175,7 +187,12 @@ export default function StudentNotificationBell() {
       </button>
 
       {open ? (
-        <div className="site-notif-panel">
+        <div
+          id="student-notifications"
+          className="site-notif-panel"
+          role="dialog"
+          aria-label="Notifications"
+        >
           <div className="site-notif-head">
             <strong>Notifications</strong>
             {unread > 0 ? (
@@ -203,12 +220,17 @@ export default function StudentNotificationBell() {
                       ×
                     </button>
                     <div className="site-notif-body">
-                      <p
-                        className={`site-notif-title${hasLink ? ' is-link' : ''}`}
-                        onClick={hasLink ? () => handleOpen(note) : undefined}
-                      >
-                        {note.title}
-                      </p>
+                      {hasLink ? (
+                        <button
+                          type="button"
+                          className="site-notif-title is-link"
+                          onClick={() => handleOpen(note)}
+                        >
+                          {note.title}
+                        </button>
+                      ) : (
+                        <p className="site-notif-title">{note.title}</p>
+                      )}
                       <p className="site-notif-msg">{note.message}</p>
                       <div className="site-notif-actions">
                         {hasLink ? (

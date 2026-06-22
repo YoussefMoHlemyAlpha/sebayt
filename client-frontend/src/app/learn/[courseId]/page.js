@@ -1,17 +1,9 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { use } from 'react';
-import StudentShell from '@/components/StudentShell';
-import CoursePlayer from '@/components/CoursePlayer';
-
-export default function CourseLearnPage({ params }) {
-  const { courseId } = use(params);
-
-  return (
-    <StudentShell>
-      {({ tenant, token }) => (
-        <CoursePlayer tenant={tenant} token={token} courseId={courseId} />
-      )}
-    </StudentShell>
-  );
+// The course page (/courses/[id]) now serves the learning experience inline for
+// enrolled students — no separate player step. Keep this route as a redirect so
+// existing links and bookmarks (and the localStorage resume key) keep working.
+export default async function CourseLearnRedirect({ params }) {
+  const { courseId } = await params;
+  redirect(`/courses/${courseId}`);
 }

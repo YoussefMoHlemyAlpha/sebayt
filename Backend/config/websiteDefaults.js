@@ -2,6 +2,9 @@ const WEBSITE_SECTION_IDS = [
   'stats',
   'categories',
   'courses',
+  'platform-plans',
+  'category-plans',
+  'bundles',
   'benefits',
   'instructors',
   'testimonials',
@@ -34,6 +37,12 @@ const getDefaultWebsiteConfiguration = (lmsName = 'Your academy') => ({
     categoriesTitle: 'Learn what moves you forward',
     coursesEyebrow: 'Featured learning',
     coursesTitle: 'Courses designed for momentum',
+    platformPlansEyebrow: 'All-access',
+    platformPlansTitle: 'Unlock everything with one plan',
+    categoryPlansEyebrow: 'Learn by track',
+    categoryPlansTitle: 'Buy a whole category',
+    bundlesEyebrow: 'Better together',
+    bundlesTitle: 'Save with curated bundles',
     benefitsEyebrow: 'Built around your growth',
     benefitsTitle: 'Everything you need to keep growing',
     benefitsDescription:
@@ -71,7 +80,34 @@ const getDefaultWebsiteConfiguration = (lmsName = 'Your academy') => ({
   sections: WEBSITE_SECTION_IDS.map((id) => ({ id, enabled: true }))
 });
 
+/**
+ * Reconcile a stored `sections` array with the canonical WEBSITE_SECTION_IDS:
+ * keep the admin's saved order/enabled flags, drop unknown ids, and append any
+ * section ids added since the config was saved (enabled by default). This lets
+ * new sections appear for existing tenants without wiping their preferences.
+ */
+const orderSections = (storedSections) => {
+  const stored = Array.isArray(storedSections) ? storedSections : [];
+  const enabledById = new Map(
+    stored
+      .filter((section) => section && WEBSITE_SECTION_IDS.includes(section.id))
+      .map((section) => [section.id, section.enabled !== false])
+  );
+  const orderedIds = [
+    ...stored.map((section) => section && section.id),
+    ...WEBSITE_SECTION_IDS
+  ].filter(
+    (id, index, ids) => WEBSITE_SECTION_IDS.includes(id) && ids.indexOf(id) === index
+  );
+
+  return orderedIds.map((id) => ({
+    id,
+    enabled: enabledById.has(id) ? enabledById.get(id) : true
+  }));
+};
+
 module.exports = {
   WEBSITE_SECTION_IDS,
-  getDefaultWebsiteConfiguration
+  getDefaultWebsiteConfiguration,
+  orderSections
 };

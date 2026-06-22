@@ -34,10 +34,14 @@ yarn-error.log*
 *.sqlite
 *.sqlite3
 *.db
-uploads/
-storage/protected/
+/Backend/uploads/
+/Backend/storage/
 tmp/
 temp/
+
+# Local diagnostics and design-reference snapshots
+/Backend/test-db*.js
+/course_page_ref_*.html
 
 # Deployment and tooling
 .vercel/

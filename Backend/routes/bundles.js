@@ -6,6 +6,9 @@ const {
   getBundle,
   createBundleForLms,
   updateBundleForLms,
+  getBundlePublishStatus,
+  getBundlePricingCoverage,
+  setBundleStatus,
   deleteBundleForLms
 } = require('../services/bundleService');
 
@@ -25,6 +28,41 @@ router.post('/', requireAuth, async (req, res, next) => {
     const data = await createBundleForLms(req.adminId, lmsId, payload);
 
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/:id/pricing-coverage', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getBundlePricingCoverage(
+      req.adminId,
+      req.query.lmsId,
+      req.params.id
+    );
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/:id/publish-checks', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getBundlePublishStatus(req.adminId, req.query.lmsId, req.params.id);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/:id/status', requireAuth, async (req, res, next) => {
+  try {
+    const { lmsId, status } = req.body || {};
+    const data = await setBundleStatus(req.adminId, lmsId, req.params.id, status);
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

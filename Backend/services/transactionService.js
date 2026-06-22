@@ -60,7 +60,7 @@ const listTransactions = async (adminId, lmsId, options) => {
     if (assetNameCache.has(cacheKey)) continue;
 
     try {
-      const name = await resolveAssetName(plan.asset_type, plan.asset_id);
+      const name = await resolveAssetName(plan.asset_type, plan.asset_id, lmsId);
       assetNameCache.set(cacheKey, name);
     } catch {
       assetNameCache.set(cacheKey, 'Unknown');
@@ -111,14 +111,14 @@ const listTransactions = async (adminId, lmsId, options) => {
  * Resolve asset name from asset_type + asset_id.
  * Does NOT duplicate the name into studentTransaction — resolved at read-time only.
  */
-const resolveAssetName = async (assetType, assetId) => {
+const resolveAssetName = async (assetType, assetId, lmsId) => {
   if (!assetId) {
     return assetType === 'Platform' ? 'Platform Access' : 'Unknown';
   }
 
   switch (assetType) {
     case 'Course': {
-      const course = await findCourseById(assetId);
+      const course = await findCourseById(lmsId, assetId);
       return course ? course.Title : 'Unknown Course';
     }
     case 'Bundle': {
@@ -127,7 +127,7 @@ const resolveAssetName = async (assetType, assetId) => {
       return bundle ? bundle.Bundle_name : 'Unknown Bundle';
     }
     case 'Category': {
-      const Category = getCategory();
+      const { Category } = getCategory();
       const category = await Category.findById(assetId);
       return category ? category.Category_Name : 'Unknown Category';
     }

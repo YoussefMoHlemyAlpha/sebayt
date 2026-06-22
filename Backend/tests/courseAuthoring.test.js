@@ -12,7 +12,11 @@
 
 const assert = require('assert');
 
-const { normalizeSections, validateSections } = require('../services/courseService');
+const {
+  buildCoursePayload,
+  normalizeSections,
+  validateSections
+} = require('../services/courseService');
 const { isSectionLocked, indexSections } = require('../services/learningService');
 
 // ── Section normalization + validation ──
@@ -85,6 +89,18 @@ function testValidateRejectsContentPercentage() {
   assert.doesNotThrow(() => validateSections(sections), 'Content prereq with 0% is allowed');
 }
 
+function testOptionalCourseRelationships() {
+  console.log('  ✓ buildCoursePayload allows category and instructor to be omitted or cleared');
+
+  const payload = buildCoursePayload({
+    title: 'Independent course',
+    sections: [{ sectionTitle: 'Intro', sectionType: 'Video' }]
+  });
+
+  assert.strictEqual(payload.Category_ID, null);
+  assert.strictEqual(payload.Instructor_ID, null);
+}
+
 // ── Stable-id section lock evaluation (learningService) ──
 
 function testIsSectionLockedById() {
@@ -136,6 +152,7 @@ function run() {
   testValidateHappyPath();
   testValidateRejectsForwardRef();
   testValidateRejectsContentPercentage();
+  testOptionalCourseRelationships();
   testIsSectionLockedById();
   testContentPrereqRequiresCompletion();
   console.log('All course authoring tests passed ✅');

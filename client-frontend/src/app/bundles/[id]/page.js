@@ -35,31 +35,44 @@ function BundleDetail({ tenant, token, commerceEnabled }) {
   return (
     <main className="site-detail">
       <div className="site-detail-main">
+        <nav className="site-breadcrumb" aria-label="Breadcrumb">
+          <Link href="/courses">Explore</Link>
+          <span aria-hidden="true">/</span>
+          <span>{bundle.name}</span>
+        </nav>
         <p className="site-eyebrow">Bundle</p>
         <h1>{bundle.name}</h1>
-        <p className="site-detail-instructor">{bundle.courses.length} courses included</p>
+        <p className="site-detail-instructor">
+          One access plan for {bundle.courses.length} published course
+          {bundle.courses.length === 1 ? '' : 's'}.
+        </p>
 
-        <div className="site-course-grid-2">
-          {bundle.courses.map((c) => (
-            <Link key={c.id} href={`/courses/${c.id}`} className="site-learn-card">
-              <div className="site-course-image">
-                {c.thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={assetUrl(c.thumbnail)} alt="" />
-                ) : (
-                  <div className="site-image-placeholder"><span>{c.title.slice(0, 1)}</span></div>
-                )}
-              </div>
-              <div className="site-course-content">
-                <p>{c.instructor || 'Academy instructor'}</p>
-                <h3>{c.title}</h3>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <section className="site-detail-section">
+          <h2>Courses included</h2>
+          <div className="site-course-grid-2">
+            {bundle.courses.map((c) => (
+              <Link key={c.id} href={`/courses/${c.id}`} className="site-learn-card">
+                <div className="site-course-image">
+                  {c.thumbnail ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={assetUrl(c.thumbnail)} alt="" />
+                  ) : (
+                    <div className="site-image-placeholder"><span>{c.title.slice(0, 1)}</span></div>
+                  )}
+                </div>
+                <div className="site-course-content">
+                  {c.instructor ? <p>{c.instructor}</p> : null}
+                  <h3>{c.title}</h3>
+                  <span className="site-course-action">View course</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
 
       <aside className="site-detail-aside">
+        <p className="site-detail-purchase-heading">Choose bundle access</p>
         <BuyBox
           commerceEnabled={commerceEnabled && data.commerceEnabled}
           currency={data.currency}

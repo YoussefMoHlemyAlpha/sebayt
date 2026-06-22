@@ -12,6 +12,8 @@ const mediaFileSchema = new Schema(
     File_URL: { type: String, required: true },
     File_Type: { type: String, enum: FILE_TYPES, required: true },
     Size_MB: { type: Number },
+    // Browser-read metadata captured at upload time. Optional for legacy media.
+    Duration_Seconds: { type: Number, min: 0 },
     Uploaded_at: { type: Date, default: Date.now }
   },
   { timestamps: true }
@@ -35,6 +37,10 @@ const findMediaFilesByLMS = async (lmsId, fileType) => {
 
 const findMediaFileById = async (lmsId, mediaFileId) => {
   return MediaFile.findOne({ _id: mediaFileId, LMS_ID: lmsId });
+};
+
+const findMediaFilesByIds = async (lmsId, mediaFileIds) => {
+  return MediaFile.find({ _id: { $in: mediaFileIds }, LMS_ID: lmsId });
 };
 
 // Lookup by id only — used by the signed-URL delivery route, where the
@@ -66,6 +72,7 @@ module.exports = {
   createMediaFile,
   findMediaFilesByLMS,
   findMediaFileById,
+  findMediaFilesByIds,
   findMediaFileByAnyId,
   findMediaFilesWithPublicUrl,
   updateMediaFile,

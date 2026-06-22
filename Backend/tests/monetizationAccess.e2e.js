@@ -20,6 +20,8 @@ const run = async () => {
 
   const { LmsConfiguration } = require('../models/lmsConfiguration');
   const { Course } = require('../models/courseModel');
+  const { Bundle, findPublishedBundlesByLMS } = require('../models/bundle');
+  const { Category } = require('../models/category');
   const { MonetizationPlan } = require('../models/monetizationPlan');
   const { Admin } = require('../models/admin');
   const { Student } = require('../models/student');
@@ -39,6 +41,8 @@ const run = async () => {
     if (lmsId) {
       await Promise.all([
         Course.deleteMany({ LMS_ID: lmsId }),
+        Bundle.deleteMany({ LMS_ID: lmsId }),
+        Category.deleteMany({ LMS_ID: lmsId }),
         MonetizationPlan.deleteMany({ LMS_ID: lmsId }),
         Coupon.deleteMany({ LMS_ID: lmsId }),
         ClientPaymentGateway.deleteMany({ LMS_ID: lmsId }),
@@ -68,21 +72,184 @@ const run = async () => {
     adminId = admin._id;
     await ClientPaymentGateway.create({ LMS_ID: id, GatewayType: 'MockAdapter', isActive: true, credentials: { k: 1 } });
 
-    const mkCourse = (title) => Course.create({ LMS_ID: id, Title: title, Sections: [{ Section_Title: 'S1', Section_Type: 'Content' }] });
+    const mkCourse = (title) => Course.create({
+      LMS_ID: id,
+      Title: title,
+      status: 'Published',
+      Sections: [{ Section_Title: 'S1', Section_Type: 'Content' }]
+    });
     const [courseA, courseB, courseC] = await Promise.all([mkCourse('A'), mkCourse('B'), mkCourse('C')]);
+    const category = await Category.create({
+      LMS_ID: id,
+      Category_Name: 'E2E Category'
+    });
+    courseA.Category_ID = category._id;
+    await courseA.save();
     const mkPlan = (course) => MonetizationPlan.create({
       LMS_ID: id, asset_type: 'Course', asset_id: course._id, monetization_type: 'ONE_TIME',
       price: 100, default_policy: { type: 'LIFETIME' }
     });
     const [planA, planB, planC] = await Promise.all([mkPlan(courseA), mkPlan(courseB), mkPlan(courseC)]);
+    planA.default_policy = {
+      type: 'EXPIRES_AFTER_X',
+      duration_days: 30,
+      allow_extension_request: true
+    };
+    await planA.save();
+    const [categoryPlan, platformPlan] = await Promise.all([
+      MonetizationPlan.create({
+        LMS_ID: id,
+        asset_type: 'Category',
+        asset_id: category._id,
+        monetization_type: 'ONE_TIME',
+        price: 150,
+        default_policy: { type: 'LIFETIME' }
+      }),
+      MonetizationPlan.create({
+        LMS_ID: id,
+        asset_type: 'Platform',
+        asset_id: null,
+        monetization_type: 'ONE_TIME',
+        price: 250,
+        default_policy: { type: 'LIFETIME' }
+      })
+    ]);
 
     const learningService = require('../services/learningService');
+    const courseService = require('../services/courseService');
+    const bundleService = require('../services/bundleService');
     const extensionService = require('../services/extensionRequestService');
     const commerce = require('../services/studentCommerceService');
     const couponService = require('../services/couponService');
     const commerceService = require('../services/commerceService');
     const refundService = require('../services/refundService');
     const { canAccessCourse } = require('../services/courseAccessService');
+
+    const pricingCoverage = await courseService.getCoursePricingCoverage(
+      String(adminId),
+      String(id),
+      String(courseA._id)
+    );
+    assert.ok(
+      pricingCoverage.plans.some((plan) => String(plan.id) === String(planA._id)),
+      'course builder discovers an existing direct pricing plan'
+    );
+    assert.ok(
+      pricingCoverage.plans.some((plan) => String(plan.id) === String(categoryPlan._id)),
+      'course builder discovers the course category plan'
+    );
+    assert.ok(
+      pricingCoverage.plans.some((plan) => String(plan.id) === String(platformPlan._id)),
+      'course builder discovers platform access'
+    );
+    const publishStatus = await courseService.getCoursePublishStatus(
+      String(adminId),
+      String(id),
+      String(courseA._id)
+    );
+    assert.strictEqual(
+      publishStatus.checks.find((check) => check.key === 'plan').ok,
+      true,
+      'category/platform coverage satisfies the publish pricing check'
+    );
+
+    // ── Guided bundle authoring: draft → plan → publish ──
+    const bundle = await bundleService.createBundleForLms(
+      String(adminId),
+      String(id),
+      { name: 'A + B Track', courseIds: [String(courseA._id), String(courseB._id)] }
+    );
+    assert.strictEqual(bundle.status, 'Draft', 'new bundles start as drafts');
+
+    const bundleBeforePlan = await bundleService.getBundlePublishStatus(
+      String(adminId),
+      String(id),
+      String(bundle.id)
+    );
+    assert.strictEqual(
+      bundleBeforePlan.checks.find((check) => check.key === 'plan').ok,
+      false,
+      'bundle publishing requires a direct pricing plan'
+    );
+
+    const bundlePlan = await MonetizationPlan.create({
+      LMS_ID: id,
+      asset_type: 'Bundle',
+      asset_id: bundle.id,
+      monetization_type: 'ONE_TIME',
+      price: 175,
+      default_policy: { type: 'LIFETIME' }
+    });
+    const bundleCoverage = await bundleService.getBundlePricingCoverage(
+      String(adminId),
+      String(id),
+      String(bundle.id)
+    );
+    assert.ok(
+      bundleCoverage.plans.some((plan) => String(plan.id) === String(bundlePlan._id)),
+      'bundle builder discovers its pricing plan'
+    );
+
+    const publishedBundle = await bundleService.setBundleStatus(
+      String(adminId),
+      String(id),
+      String(bundle.id),
+      'Published'
+    );
+    assert.strictEqual(publishedBundle.status, 'Published');
+    const publicBundles = await findPublishedBundlesByLMS(id);
+    assert.ok(
+      publicBundles.some((item) => String(item._id) === String(bundle.id)),
+      'published bundle appears in public bundle queries'
+    );
+
+    const draftCourse = await Course.create({
+      LMS_ID: id,
+      Title: 'Not ready',
+      status: 'Draft',
+      Sections: [{ Section_Title: 'S1', Section_Type: 'Content' }]
+    });
+    const blockedBundle = await bundleService.createBundleForLms(
+      String(adminId),
+      String(id),
+      { name: 'Blocked bundle', courseIds: [String(draftCourse._id)] }
+    );
+    await MonetizationPlan.create({
+      LMS_ID: id,
+      asset_type: 'Bundle',
+      asset_id: blockedBundle.id,
+      monetization_type: 'ONE_TIME',
+      price: 20,
+      default_policy: { type: 'LIFETIME' }
+    });
+    await assert.rejects(
+      () =>
+        bundleService.setBundleStatus(
+          String(adminId),
+          String(id),
+          String(blockedBundle.id),
+          'Published'
+        ),
+      (error) =>
+        error.status === 422 &&
+        error.checks.some((check) => check.key === 'published-courses' && !check.ok),
+      'bundle publishing is blocked until all included courses are published'
+    );
+    await bundleService.deleteBundleForLms(
+      String(adminId),
+      String(id),
+      String(blockedBundle.id)
+    );
+    assert.strictEqual(
+      await MonetizationPlan.countDocuments({
+        LMS_ID: id,
+        asset_type: 'Bundle',
+        asset_id: blockedBundle.id
+      }),
+      0,
+      'deleting a draft bundle also removes its unused pricing plans'
+    );
+    console.log('  ✓ guided bundle draft, pricing, and publish checks');
 
     // ── D13: expiry — locked but visible + progress retained ──
     const studentE = await Student.create({ LMS_ID: id, name: 'Exp', email: `exp-${Date.now()}@e.com`, password: 'x', status: 'active' });
@@ -105,27 +272,42 @@ const run = async () => {
     console.log('  ✓ D13: expired course visible + locked + renewable');
 
     // ── D14: extension window + notification + approve restores access ──
-    // Too-far-future expiry → too early.
+    // A fixed-term purchase can request immediately, even well before expiry.
     await Enrollment.updateOne({ _id: expiredEnrollment._id }, { Expires_At: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000) });
-    let earlyRejected = false;
-    try {
-      await extensionService.submitExtensionRequest(String(studentE._id), String(id), { enrollmentId: String(expiredEnrollment._id), message: 'too early' });
-    } catch (e) { earlyRejected = /within .* days of expiry/i.test(e.message); }
-    assert.ok(earlyRejected, 'request rejected outside window (too early)');
-
-    // Bring it inside the window (expired 5 days ago) → succeeds + admin notified.
-    await Enrollment.updateOne({ _id: expiredEnrollment._id }, { Expires_At: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000) });
+    const extensionContext = await extensionService.getEnrollmentExtensionContext(
+      String(studentE._id),
+      String(id),
+      await Enrollment.findById(expiredEnrollment._id)
+    );
+    assert.ok(extensionContext && extensionContext.enabled, 'course page exposes extension option');
+    assert.strictEqual(extensionContext.canRequest, true, 'request button is enabled after purchase');
+    const catalogService = require('../services/catalogService');
+    const coursePage = await catalogService.getCourseDetail(
+      domain,
+      String(courseA._id),
+      String(studentE._id),
+      String(id)
+    );
+    assert.ok(coursePage.extension, 'course detail payload includes extension state');
+    assert.strictEqual(coursePage.extension.canRequest, true, 'post-purchase course page shows request button');
     const req = await extensionService.submitExtensionRequest(String(studentE._id), String(id), { enrollmentId: String(expiredEnrollment._id), message: 'need more time' });
     assert.strictEqual(req.status, 'PENDING', 'request created');
+    const pendingContext = await extensionService.getEnrollmentExtensionContext(
+      String(studentE._id),
+      String(id),
+      await Enrollment.findById(expiredEnrollment._id)
+    );
+    assert.strictEqual(pendingContext.canRequest, false, 'duplicate request button is disabled');
+    assert.strictEqual(pendingContext.reason, 'pending', 'course page shows the pending state');
     const extNotes = await Notification.find({ LMS_ID: id, type: 'extension_request' });
     assert.ok(extNotes.length >= 1, 'admin notified of extension request');
 
     // Approve with a future date → access restored.
-    const newExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const newExpiry = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
     await extensionService.reviewExtensionRequest(String(adminId), String(id), { requestId: req.id, action: 'APPROVE', newExpiresAt: newExpiry.toISOString() });
     const restored = await canAccessCourse(id, String(studentE._id), String(courseA._id));
     assert.ok(restored.allowed, 'access restored after approval');
-    console.log('  ✓ D14: window enforced + admin notified + approve restores access');
+    console.log('  ✓ D14: post-purchase request + admin notification + approval');
 
     // ── D16: coupon caps + validity + refund release ──
     const studentC = await Student.create({ LMS_ID: id, name: 'Coup', email: `coup-${Date.now()}@e.com`, password: 'x', status: 'active' });

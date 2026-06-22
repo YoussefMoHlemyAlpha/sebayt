@@ -48,6 +48,10 @@ const findPendingByEnrollment = async (enrollmentId) => {
   return ExtensionRequest.findOne({ Enrollment_ID: enrollmentId, status: 'PENDING' });
 };
 
+const findLatestByEnrollment = async (enrollmentId) => {
+  return ExtensionRequest.findOne({ Enrollment_ID: enrollmentId }).sort({ createdAt: -1 });
+};
+
 const updateExtensionRequestStatus = async (id, updates) => {
   return ExtensionRequest.findByIdAndUpdate(id, updates, { new: true });
 };
@@ -59,5 +63,6 @@ module.exports = {
   findExtensionRequestsByStudent,
   findExtensionRequestById,
   findPendingByEnrollment,
+  findLatestByEnrollment,
   updateExtensionRequestStatus
 };

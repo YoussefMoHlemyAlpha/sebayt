@@ -6,6 +6,7 @@ const {
   findExtensionRequestsByStudent,
   findExtensionRequestById,
   findPendingByEnrollment,
+  findLatestByEnrollment,
   updateExtensionRequestStatus
 } = require('../models/extensionRequest');
 const { findEnrollmentById, updateEnrollmentExpiresAt } = require('../models/enrollment');
@@ -24,8 +25,9 @@ const { notifyAdmins, tryNotifyStudent } = require('./notificationService');
  * explicit new expiry) or Disapprove.
  */
 
-// Eligibility window (Decision 14): a request is allowed only when the enrollment
-// is expiring within EXPIRING_SOON_DAYS or expired within the last EXPIRED_GRACE_DAYS.
+// Retained for access-expiry messaging/tests. Extension submission itself is
+// available throughout an eligible fixed-term enrollment, per the course-page
+// product requirement.
 const EXTENSION_EXPIRING_SOON_DAYS = 14;
 const EXTENSION_EXPIRED_GRACE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,6 +45,68 @@ const checkExtensionWindow = (expiresAt, now = Date.now()) => {
     return { eligible: false, reason: 'window_closed' };
   }
   return { eligible: true, reason: null };
+};
+
+const extensionReasonMessage = (reason) => {
+  if (reason === 'too_early') {
+    return `Extension requests open within ${EXTENSION_EXPIRING_SOON_DAYS} days of expiry`;
+  }
+  if (reason === 'window_closed') {
+    return `The extension window closed ${EXTENSION_EXPIRED_GRACE_DAYS} days after expiry`;
+  }
+  if (reason === 'subscription') {
+    return 'Subscription access is not eligible for extension requests';
+  }
+  if (reason === 'not_allowed') {
+    return 'Extension requests are not allowed for this plan';
+  }
+  if (reason === 'missing_plan') {
+    return 'This enrollment is not linked to an eligible monetization plan';
+  }
+  return 'This enrollment is not eligible for an extension request';
+};
+
+/**
+ * Student-facing extension state for one enrollment. Requests are limited to
+ * purchased, fixed-term, non-subscription plans that explicitly opted in.
+ */
+const getEnrollmentExtensionContext = async (studentId, lmsId, enrollment) => {
+  if (!enrollment || String(enrollment.Student_ID) !== String(studentId)) {
+    return null;
+  }
+  if (String(enrollment.LMS_ID) !== String(lmsId) || !enrollment.Expires_At) {
+    return null;
+  }
+  if (!enrollment.Monetization_Plan_ID) {
+    return null;
+  }
+
+  const plan = await findMonetizationPlanById(enrollment.Monetization_Plan_ID);
+  if (!plan || String(plan.LMS_ID) !== String(lmsId)) {
+    return null;
+  }
+  if (plan.monetization_type === 'SUBSCRIPTION') {
+    return null;
+  }
+  if (!plan.default_policy || plan.default_policy.allow_extension_request !== true) {
+    return null;
+  }
+
+  const [pendingRequest, latestRequest] = await Promise.all([
+    findPendingByEnrollment(enrollment._id),
+    findLatestByEnrollment(enrollment._id)
+  ]);
+  return {
+    enabled: true,
+    enrollmentId: String(enrollment._id),
+    expiresAt: enrollment.Expires_At,
+    expired: new Date(enrollment.Expires_At).getTime() <= Date.now(),
+    canRequest: !pendingRequest,
+    reason: pendingRequest ? 'pending' : null,
+    availableFrom: null,
+    pendingRequest: pendingRequest ? serializeRequest(pendingRequest) : null,
+    latestRequest: latestRequest ? serializeRequest(latestRequest) : null
+  };
 };
 
 const resolveAssetName = async (lmsId, assetType, assetId) => {
@@ -72,9 +136,8 @@ const resolveAssetName = async (lmsId, assetType, assetId) => {
  *
  * ELIGIBILITY CHECKS:
  * a) Enrollment.Expires_At must NOT be null (Lifetime → nothing to extend).
- * b) allow_extension_request: if Enrollment has a Monetization_Plan_ID, look up
- *    the plan's default_policy.allow_extension_request. If explicitly false, reject.
- *    If plan ID is null (manual enrollment) OR plan not found, DEFAULT to allowing.
+ * b) The enrollment must belong to a non-subscription monetization plan whose
+ *    default policy explicitly enables allow_extension_request.
  */
 const submitExtensionRequest = async (studentId, lmsId, data) => {
   const payload = data || {};
@@ -87,6 +150,9 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
 
   if (!message) {
     throw createError(400, 'A message explaining your reason is required');
+  }
+  if (message.length > 1000) {
+    throw createError(400, 'The extension reason must be 1000 characters or fewer');
   }
 
   // Verify enrollment belongs to this student + LMS.
@@ -106,28 +172,20 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
     throw createError(400, 'This enrollment has lifetime access — there is nothing to extend');
   }
 
-  // Check a2) — eligibility window (Decision 14): only near/just-after expiry.
-  const window = checkExtensionWindow(enrollment.Expires_At);
-  if (!window.eligible) {
-    if (window.reason === 'too_early') {
-      throw createError(400, `You can request an extension within ${EXTENSION_EXPIRING_SOON_DAYS} days of expiry`);
-    }
-    if (window.reason === 'window_closed') {
-      throw createError(400, `The extension window closed (more than ${EXTENSION_EXPIRED_GRACE_DAYS} days after expiry)`);
-    }
-    throw createError(400, 'This enrollment is not eligible for an extension request');
+  // Check b) — purchased, fixed-term, non-subscription plan with explicit opt-in.
+  if (!enrollment.Monetization_Plan_ID) {
+    throw createError(400, extensionReasonMessage('missing_plan'));
   }
-
-  // Check b) — allow_extension_request.
-  if (enrollment.Monetization_Plan_ID) {
-    const plan = await findMonetizationPlanById(enrollment.Monetization_Plan_ID);
-    // If plan exists and explicitly disallows extension requests, reject.
-    if (plan && plan.default_policy && plan.default_policy.allow_extension_request === false) {
-      throw createError(400, 'Extension requests are not allowed for this plan');
-    }
-    // If plan not found → default to allowing (treat as true).
+  const plan = await findMonetizationPlanById(enrollment.Monetization_Plan_ID);
+  if (!plan || String(plan.LMS_ID) !== String(lmsId)) {
+    throw createError(400, extensionReasonMessage('missing_plan'));
   }
-  // If Monetization_Plan_ID is null (manual enrollment) → default to allowing.
+  if (plan.monetization_type === 'SUBSCRIPTION') {
+    throw createError(400, extensionReasonMessage('subscription'));
+  }
+  if (!plan.default_policy || plan.default_policy.allow_extension_request !== true) {
+    throw createError(400, extensionReasonMessage('not_allowed'));
+  }
 
   // Check for an existing pending request on this enrollment.
   const existingPending = await findPendingByEnrollment(enrollmentId);
@@ -159,7 +217,7 @@ const submitExtensionRequest = async (studentId, lmsId, data) => {
         assetType: enrollment.asset_type,
         assetId: enrollment.asset_id ? String(enrollment.asset_id) : null,
         expiresAt: enrollment.Expires_At,
-        link: '/dashboard/enrollments'
+        link: '/dashboard/extension-requests'
       }
     });
   } catch {
@@ -213,13 +271,26 @@ const reviewExtensionRequest = async (adminId, lmsId, data) => {
       throw createError(400, 'newExpiresAt is required when approving');
     }
 
+    const enrollment = await findEnrollmentById(request.Enrollment_ID);
+    if (!enrollment || String(enrollment.LMS_ID) !== String(lmsId)) {
+      throw createError(404, 'Enrollment not found');
+    }
+    const parsedExpiry = new Date(newExpiresAt);
+    const minimumExpiry = Math.max(
+      Date.now(),
+      enrollment.Expires_At ? new Date(enrollment.Expires_At).getTime() : 0
+    );
+    if (Number.isNaN(parsedExpiry.getTime()) || parsedExpiry.getTime() <= minimumExpiry) {
+      throw createError(400, 'The new expiry must be later than the current expiry and today');
+    }
+
     // Update enrollment expiration.
-    await updateEnrollmentExpiresAt(request.Enrollment_ID, new Date(newExpiresAt));
+    await updateEnrollmentExpiresAt(request.Enrollment_ID, parsedExpiry);
 
     // Update request status.
     const updated = await updateExtensionRequestStatus(requestId, {
       status: 'APPROVED',
-      newExpiresAt: new Date(newExpiresAt),
+      newExpiresAt: parsedExpiry,
       adminResponseNote
     });
 
@@ -229,12 +300,12 @@ const reviewExtensionRequest = async (adminId, lmsId, data) => {
       lmsId,
       type: 'extension_reviewed',
       title: 'Extension approved',
-      message: `Your extension request was approved. New access ends ${new Date(newExpiresAt).toLocaleDateString()}.`,
+      message: `Your extension request was approved. New access ends ${parsedExpiry.toLocaleDateString()}.`,
       data: {
         requestId: String(request._id),
         enrollmentId: String(request.Enrollment_ID),
         status: 'APPROVED',
-        newExpiresAt: new Date(newExpiresAt),
+        newExpiresAt: parsedExpiry,
         link: '/learn'
       }
     });
@@ -330,6 +401,7 @@ module.exports = {
   checkExtensionWindow,
   EXTENSION_EXPIRING_SOON_DAYS,
   EXTENSION_EXPIRED_GRACE_DAYS,
+  getEnrollmentExtensionContext,
   submitExtensionRequest,
   reviewExtensionRequest,
   listExtensionRequests,

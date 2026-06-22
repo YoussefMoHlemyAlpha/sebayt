@@ -40,6 +40,10 @@ export const useCart = () => {
       cart: { items: [], count: 0, subtotal: 0 },
       count: 0,
       authed: false,
+      drawerOpen: false,
+      openCart: () => {},
+      closeCart: () => {},
+      toggleCart: () => {},
       addItem: async () => {},
       removeItem: async () => {},
       clear: async () => {},
@@ -54,6 +58,11 @@ export default function CartProvider({ children }) {
   const router = useRouter();
   const [cart, setCart] = useState({ items: [], count: 0, subtotal: 0 });
   const [authed, setAuthed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const openCart = useCallback(() => setDrawerOpen(true), []);
+  const closeCart = useCallback(() => setDrawerOpen(false), []);
+  const toggleCart = useCallback(() => setDrawerOpen((value) => !value), []);
 
   const tenantOf = () => getTenantFromWindow().tenant;
   const tokenOf = () => {
@@ -138,7 +147,12 @@ export default function CartProvider({ children }) {
 
       const data = await apiAddCartItem(tenant, token, monetizationPlanId);
       setCart(data);
-      router.push(action === 'buynow' ? '/checkout' : '/cart');
+      if (action === 'buynow') {
+        router.push('/checkout');
+      } else {
+        // Add to cart → reveal the cart sidebar instead of navigating away.
+        setDrawerOpen(true);
+      }
     },
     [refresh, router]
   );
@@ -169,11 +183,15 @@ export default function CartProvider({ children }) {
       }
       const data = await apiAddCartItem(tenant, token, intent.monetizationPlanId);
       setCart(data);
-      router.push(intent.action === 'buynow' ? '/checkout' : '/cart');
+      if (intent.action === 'buynow') {
+        router.push('/checkout');
+      } else {
+        setDrawerOpen(true);
+      }
     } catch {
-      // Already owned / unavailable — just land on the cart.
+      // Already owned / unavailable — just reveal the cart.
       await refresh();
-      router.push('/cart');
+      setDrawerOpen(true);
     }
   }, [refresh, router]);
 
@@ -201,6 +219,10 @@ export default function CartProvider({ children }) {
     cart,
     count: cart.count || 0,
     authed,
+    drawerOpen,
+    openCart,
+    closeCart,
+    toggleCart,
     addItem,
     removeItem,
     clear,

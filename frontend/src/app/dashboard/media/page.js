@@ -28,6 +28,27 @@ const formatDate = (value) => {
   });
 };
 
+const readVideoDuration = (file) =>
+  new Promise((resolve) => {
+    if (!file?.type?.startsWith('video/')) {
+      resolve(null);
+      return;
+    }
+    const video = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : null;
+      URL.revokeObjectURL(objectUrl);
+      resolve(duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    video.src = objectUrl;
+  });
+
 export default function MediaPage() {
   const { currentLms } = useDashboard();
   const lmsId = currentLms ? currentLms.id : null;
@@ -62,7 +83,8 @@ export default function MediaPage() {
   }, [lmsId]);
 
   useEffect(() => {
-    loadItems();
+    const timer = window.setTimeout(loadItems, 0);
+    return () => window.clearTimeout(timer);
   }, [loadItems]);
 
   const openUpload = () => {
@@ -89,7 +111,8 @@ export default function MediaPage() {
     setError('');
 
     try {
-      await uploadMediaFile(lmsId, file, title || file.name);
+      const durationSeconds = await readVideoDuration(file);
+      await uploadMediaFile(lmsId, file, title || file.name, durationSeconds);
       closeModal();
       await loadItems();
     } catch (uploadError) {

@@ -11,7 +11,16 @@ const certificateFieldSchema = new Schema(
     font_size: { type: Number },
     font_color: { type: String },
     font_family: { type: String },
-    alignment: { type: String }
+    alignment: { type: String },
+    font_weight: { type: Number, default: 400 },
+    font_style: { type: String, enum: ['normal', 'italic'], default: 'normal' },
+    underline: { type: Boolean, default: false },
+    letter_spacing: { type: Number, default: 0 },
+    text_transform: {
+      type: String,
+      enum: ['none', 'uppercase', 'lowercase', 'capitalize'],
+      default: 'none'
+    }
   },
   { _id: false }
 );

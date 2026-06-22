@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className="h-full antialiased" data-scroll-behavior="smooth">
+    <html lang="en" dir="auto" className="h-full antialiased" data-scroll-behavior="smooth">
       <body>
         <CartProvider>{children}</CartProvider>
       </body>

@@ -53,7 +53,18 @@ const resolveAssetName = async (lmsId, assetType, assetId) => {
 const getCart = async (lmsId, studentId) => {
   const cart = await findCartByStudent(lmsId, studentId);
   const rawItems = cart && cart.items ? cart.items : [];
-  const planIds = rawItems.map((i) => i.monetizationPlanId);
+  // Legacy carts may contain the same plan more than once because the previous
+  // `$addToSet` compared the complete embedded object, including `addedAt`.
+  // Deduplicate by the actual cart identity before hydrating/rendering.
+  const uniqueRawItems = [];
+  const seenPlanIds = new Set();
+  for (const item of rawItems) {
+    const planId = idStr(item.monetizationPlanId);
+    if (!planId || seenPlanIds.has(planId)) continue;
+    seenPlanIds.add(planId);
+    uniqueRawItems.push(item);
+  }
+  const planIds = uniqueRawItems.map((i) => i.monetizationPlanId);
 
   const plans = planIds.length ? await findMonetizationPlansByIds(planIds) : [];
   const planMap = new Map(plans.map((p) => [idStr(p._id), p]));
@@ -61,7 +72,7 @@ const getCart = async (lmsId, studentId) => {
   const context = await buildEligibilityContext(lmsId, studentId);
 
   const items = [];
-  for (const raw of rawItems) {
+  for (const raw of uniqueRawItems) {
     const plan = planMap.get(idStr(raw.monetizationPlanId));
     // Drop rows whose plan vanished, was archived, or belongs to another LMS.
     if (!plan || plan.archived || String(plan.LMS_ID) !== String(lmsId)) {

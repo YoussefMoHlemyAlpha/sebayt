@@ -16,14 +16,24 @@ const {
   findCoursesByIds
 } = require('../models/courseModel');
 const { findCategoriesByLMS, findCategoryById } = require('../models/category');
-const { findInstructorsByLMS } = require('../models/instructor');
-const { findBundlesByLMS, findBundleById } = require('../models/bundle');
+const { findInstructorsByLMS, findInstructorById } = require('../models/instructor');
+const { findMediaFilesByIds } = require('../models/mediaFileModel');
+const { findProgress } = require('../models/courseProgress');
+const {
+  findActiveIssuedCertByStudentAndCourse
+} = require('../models/issuedCertificate');
+const { signContentUrl } = require('../utils/signedContentUrl');
+const {
+  findPublishedBundlesByLMS,
+  findBundleById
+} = require('../models/bundle');
 const {
   findActiveMonetizationPlansByLms,
   findMonetizationPlansByAsset,
   findActivePlansByAssetType
 } = require('../models/monetizationPlan');
 const { buildEligibilityContext, resolveAssetEligibility } = require('./buyEligibilityService');
+const { getEnrollmentExtensionContext } = require('./extensionRequestService');
 const { isCommerceEnabled } = require('../utils/commerce');
 
 const idStr = (value) => String(value && value._id ? value._id : value);
@@ -60,6 +70,31 @@ const serializePlan = (plan) => ({
 const cheapest = (plans) =>
   plans.reduce((min, p) => (min === null || p.price < min.price ? p : min), null);
 
+const sectionTypeCounts = (sections = []) =>
+  sections.reduce((counts, section) => {
+    counts[section.Section_Type] = (counts[section.Section_Type] || 0) + 1;
+    return counts;
+  }, {});
+
+const mediaDurationMap = async (lmsId, courses) => {
+  const ids = courses.flatMap((course) =>
+    (course.Sections || [])
+      .filter((section) => section.Section_Type === 'Video' && section.Resource_ID)
+      .map((section) => section.Resource_ID)
+  );
+  if (ids.length === 0) {
+    return new Map();
+  }
+  const media = await findMediaFilesByIds(lmsId, ids);
+  return new Map(media.map((item) => [idStr(item._id), item.Duration_Seconds ?? null]));
+};
+
+const sumCourseDuration = (course, durationMap) =>
+  (course.Sections || []).reduce(
+    (total, section) => total + (durationMap.get(idStr(section.Resource_ID)) || 0),
+    0
+  );
+
 // Resolve the active student context, only if the token's LMS matches this tenant.
 const resolveStudentContext = async (lms, studentId, studentLmsId) => {
   const effectiveStudentId =
@@ -79,7 +114,7 @@ const listCatalog = async (domain, studentId, studentLmsId) => {
     findPublishedCoursesByLMS(lmsId),
     findCategoriesByLMS(lmsId),
     findInstructorsByLMS(lmsId),
-    findBundlesByLMS(lmsId),
+    findPublishedBundlesByLMS(lmsId),
     commerceEnabled ? findActiveMonetizationPlansByLms(lmsId) : Promise.resolve([])
   ]);
 
@@ -96,6 +131,7 @@ const listCatalog = async (domain, studentId, studentLmsId) => {
   }
 
   const { studentId: sid, context } = await resolveStudentContext(lms, studentId, studentLmsId);
+  const durationMap = await mediaDurationMap(lmsId, courses);
   if (context && context.courseById) {
     courses.forEach((c) => context.courseById.set(idStr(c._id), c));
   }
@@ -128,7 +164,13 @@ const listCatalog = async (domain, studentId, studentLmsId) => {
       category: course.Category_ID ? course.Category_ID.Category_Name || '' : '',
       categoryId: course.Category_ID ? idStr(course.Category_ID) : null,
       instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
+      instructorId: course.Instructor_ID ? idStr(course.Instructor_ID) : null,
+      instructorPhoto: course.Instructor_ID ? course.Instructor_ID.Photo || '' : '',
+      publishedAt: course.Published_at || course.Date_added || course.createdAt,
       lessons: (course.Sections || []).length,
+      sectionTypes: sectionTypeCounts(course.Sections),
+      videoDurationSeconds: sumCourseDuration(course, durationMap),
+      hasCertificate: Boolean(course.Certificate_Template_ID),
       ...(await decorate('Course', course, plansByAsset.get(`Course:${idStr(course._id)}`)))
     }))
   );
@@ -189,8 +231,10 @@ const resolveUpsells = async (lmsId, course, context, sid) => {
   const result = [];
 
   // Bundles containing this course.
-  const bundles = (context && context.bundles) || (await findBundlesByLMS(lmsId));
+  const bundles =
+    (context && context.bundles) || (await findPublishedBundlesByLMS(lmsId));
   for (const bundle of bundles) {
+    if (bundle.status && bundle.status !== 'Published') continue;
     if (!(bundle.Courses || []).some((c) => idStr(c) === courseId)) continue;
     const plans = await findMonetizationPlansByAsset(lmsId, 'Bundle', bundle._id);
     if (plans.length === 0) continue;
@@ -268,6 +312,7 @@ const getCourseDetail = async (domain, courseId, studentId, studentLmsId) => {
 
   const plans = commerceEnabled ? await findMonetizationPlansByAsset(lmsId, 'Course', courseId) : [];
   const { studentId: sid, context } = await resolveStudentContext(lms, studentId, studentLmsId);
+  const durationMap = await mediaDurationMap(lmsId, [course]);
 
   let eligibility = null;
   let upsells = [];
@@ -284,6 +329,36 @@ const getCourseDetail = async (domain, courseId, studentId, studentLmsId) => {
     upsells = await resolveUpsells(lmsId, course, context, sid);
   }
 
+  const progress = sid ? await findProgress(lmsId, sid, courseId) : null;
+  const progressBySection = new Map(
+    (progress?.sections || []).map((section) => [idStr(section.section_id), section])
+  );
+  const certificate = sid
+    ? await findActiveIssuedCertByStudentAndCourse(lmsId, sid, courseId)
+    : null;
+  const directEnrollments = sid
+    ? context.enrollments.filter(
+        (enrollment) =>
+          enrollment.asset_type === 'Course' && idStr(enrollment.asset_id) === String(courseId)
+      )
+    : [];
+  const extensionEnrollments = directEnrollments.sort((left, right) => {
+    const leftActive = !left.Expires_At || new Date(left.Expires_At).getTime() > Date.now();
+    const rightActive = !right.Expires_At || new Date(right.Expires_At).getTime() > Date.now();
+    if (leftActive !== rightActive) {
+      return leftActive ? -1 : 1;
+    }
+    return new Date(right.Expires_At || 0).getTime() - new Date(left.Expires_At || 0).getTime();
+  });
+  let extension = null;
+  for (const enrollment of extensionEnrollments) {
+    extension = await getEnrollmentExtensionContext(sid, lmsId, enrollment);
+    if (extension) {
+      break;
+    }
+  }
+  const sectionById = new Map((course.Sections || []).map((section) => [idStr(section._id), section]));
+
   return {
     commerceEnabled,
     currency: lms.Currency || 'USD',
@@ -294,17 +369,84 @@ const getCourseDetail = async (domain, courseId, studentId, studentLmsId) => {
       thumbnail: course.Thumbnail || '',
       category: course.Category_ID ? course.Category_ID.Category_Name || '' : '',
       categoryId: course.Category_ID ? idStr(course.Category_ID) : null,
-      instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
+      publishedAt: course.Published_at || course.Date_added || course.createdAt,
+      instructor: course.Instructor_ID
+        ? {
+            id: idStr(course.Instructor_ID),
+            name: course.Instructor_ID.Name || '',
+            photo: course.Instructor_ID.Photo || '',
+            description: course.Instructor_ID.Description || ''
+          }
+        : null,
+      hasCertificate: Boolean(course.Certificate_Template_ID),
+      totalVideoDurationSeconds: sumCourseDuration(course, durationMap),
       sections: (course.Sections || []).map((s) => ({
+        id: idStr(s._id),
         title: s.Section_Title,
-        type: s.Section_Type
+        type: s.Section_Type,
+        status: progressBySection.get(idStr(s._id))?.status || 'not_started',
+        percent: progressBySection.get(idStr(s._id))?.percent || 0,
+        durationSeconds:
+          s.Section_Type === 'Video' ? durationMap.get(idStr(s.Resource_ID)) ?? null : null,
+        prerequisites: (s.Section_Prerequisites || []).map((prerequisite) => {
+          const required = sectionById.get(idStr(prerequisite.section_id));
+          return {
+            sectionId: idStr(prerequisite.section_id),
+            title: required ? required.Section_Title : 'Earlier section',
+            percentageOfCompletion: prerequisite.Precentage_Of_Completion || 0
+          };
+        })
       })),
       prerequisites: prerequisiteCourses.map((c) => ({ id: idStr(c._id), title: c.Title }))
     },
     plans: plans.map(serializePlan),
     cheapestPrice: plans.length ? cheapest(plans).price : null,
     eligibility,
-    upsells
+    extension,
+    upsells,
+    learning: sid
+      ? {
+          percentComplete: progress ? progress.percent_complete : 0,
+          completed: Boolean(progress && progress.completed),
+          completedAt: progress?.completed_at || null,
+          accessVia: eligibility?.via || null,
+          expiresAt: eligibility?.activeEnrollmentExpiresAt || null
+        }
+      : null,
+    certificate:
+      certificate && certificate.status === 'issued'
+        ? {
+            id: idStr(certificate._id),
+            serial: certificate.serial || '',
+            issuedAt: certificate.issued_at,
+            fileUrl: certificate.file_url
+              ? signContentUrl('certificate', certificate._id).url
+              : ''
+          }
+        : null
+  };
+};
+
+// ── GET /api/lms/:domain/instructors/:instructorId ──
+
+const getInstructorDetail = async (domain, instructorId, studentId, studentLmsId) => {
+  const lms = await resolveLmsByDomain(domain);
+  const instructor = await findInstructorById(lms.LMS_ID, instructorId);
+  if (!instructor) {
+    throw createError(404, 'Instructor not found');
+  }
+
+  const catalog = await listCatalog(domain, studentId, studentLmsId);
+  return {
+    instructor: {
+      id: idStr(instructor._id),
+      name: instructor.Name,
+      photo: instructor.Photo || '',
+      description: instructor.Description || ''
+    },
+    commerceEnabled: catalog.commerceEnabled,
+    currency: catalog.currency,
+    courses: catalog.courses.filter((course) => course.instructorId === idStr(instructor._id))
   };
 };
 
@@ -316,7 +458,7 @@ const getBundleDetail = async (domain, bundleId, studentId, studentLmsId) => {
   const lmsId = lms.LMS_ID;
 
   const bundle = await findBundleById(lmsId, bundleId);
-  if (!bundle) {
+  if (!bundle || (bundle.status && bundle.status !== 'Published')) {
     throw createError(404, 'Bundle not found');
   }
 
@@ -362,18 +504,68 @@ const getCategoryDetail = async (domain, categoryId, studentId, studentLmsId) =>
     throw createError(404, 'Category not found');
   }
 
-  const courses = await findPublishedCoursesByLMS(lmsId);
+  const [courses, allPlans] = await Promise.all([
+    findPublishedCoursesByLMS(lmsId),
+    commerceEnabled ? findActiveMonetizationPlansByLms(lmsId) : Promise.resolve([])
+  ]);
   const categoryCourses = courses.filter(
     (c) => c.Category_ID && idStr(c.Category_ID) === String(categoryId)
   );
 
+  const plansByCourse = new Map();
+  for (const plan of allPlans) {
+    if (plan.asset_type !== 'Course') continue;
+    const key = idStr(plan.asset_id);
+    if (!plansByCourse.has(key)) plansByCourse.set(key, []);
+    plansByCourse.get(key).push(plan);
+  }
+
   const plans = commerceEnabled ? await findMonetizationPlansByAsset(lmsId, 'Category', categoryId) : [];
   const { studentId: sid, context } = await resolveStudentContext(lms, studentId, studentLmsId);
+  const durationMap = await mediaDurationMap(lmsId, categoryCourses);
+  if (context && context.courseById) {
+    categoryCourses.forEach((course) => context.courseById.set(idStr(course._id), course));
+  }
 
   const eligibility =
     sid && commerceEnabled
       ? await resolveAssetEligibility(lmsId, sid, { assetType: 'Category', assetId: categoryId, plans, context })
       : null;
+  const courseCards = await Promise.all(
+    categoryCourses.map(async (course) => {
+      const coursePlans = plansByCourse.get(idStr(course._id)) || [];
+      const courseEligibility =
+        sid && commerceEnabled
+          ? await resolveAssetEligibility(lmsId, sid, {
+              assetType: 'Course',
+              assetId: idStr(course._id),
+              plans: coursePlans,
+              context,
+              course
+            })
+          : null;
+
+      return {
+        id: idStr(course._id),
+        title: course.Title,
+        description: course.Description || '',
+        thumbnail: course.Thumbnail || '',
+        category: category.Category_Name,
+        categoryId: idStr(category._id),
+        instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
+        instructorId: course.Instructor_ID ? idStr(course.Instructor_ID) : null,
+        instructorPhoto: course.Instructor_ID ? course.Instructor_ID.Photo || '' : '',
+        publishedAt: course.Published_at || course.Date_added || course.createdAt,
+        lessons: (course.Sections || []).length,
+        sectionTypes: sectionTypeCounts(course.Sections),
+        videoDurationSeconds: sumCourseDuration(course, durationMap),
+        hasCertificate: Boolean(course.Certificate_Template_ID),
+        plans: coursePlans.map(serializePlan),
+        cheapestPrice: coursePlans.length ? cheapest(coursePlans).price : null,
+        eligibility: courseEligibility
+      };
+    })
+  );
 
   return {
     commerceEnabled,
@@ -382,12 +574,7 @@ const getCategoryDetail = async (domain, categoryId, studentId, studentLmsId) =>
       id: idStr(category._id),
       name: category.Category_Name,
       photo: category.Photo || '',
-      courses: categoryCourses.map((c) => ({
-        id: idStr(c._id),
-        title: c.Title,
-        thumbnail: c.Thumbnail || '',
-        instructor: c.Instructor_ID ? c.Instructor_ID.Name || '' : ''
-      }))
+      courses: courseCards
     },
     plans: plans.map(serializePlan),
     cheapestPrice: plans.length ? cheapest(plans).price : null,
@@ -425,6 +612,7 @@ const getPricing = async (domain, studentId, studentLmsId) => {
 module.exports = {
   listCatalog,
   getCourseDetail,
+  getInstructorDetail,
   getBundleDetail,
   getCategoryDetail,
   getPricing,

@@ -40,15 +40,26 @@ const findCartByStudent = async (lmsId, studentId) => {
 };
 
 // Add a plan to the cart (idempotent — a plan can only appear once).
+// `$addToSet` cannot safely enforce this on the whole embedded object because
+// `addedAt` receives a fresh default each time, making repeated objects unequal.
 const upsertCartItem = async (lmsId, studentId, monetizationPlanId) => {
-  return Cart.findOneAndUpdate(
+  await Cart.updateOne(
     { LMS_ID: lmsId, Student_ID: studentId },
-    {
-      $setOnInsert: { LMS_ID: lmsId, Student_ID: studentId },
-      $addToSet: { items: { monetizationPlanId } }
-    },
-    { new: true, upsert: true }
+    { $setOnInsert: { LMS_ID: lmsId, Student_ID: studentId, items: [] } },
+    { upsert: true }
   );
+
+  const updated = await Cart.findOneAndUpdate(
+    {
+      LMS_ID: lmsId,
+      Student_ID: studentId,
+      'items.monetizationPlanId': { $ne: monetizationPlanId }
+    },
+    { $push: { items: { monetizationPlanId, addedAt: new Date() } } },
+    { new: true }
+  );
+
+  return updated || findCartByStudent(lmsId, studentId);
 };
 
 const removeCartItem = async (lmsId, studentId, monetizationPlanId) => {

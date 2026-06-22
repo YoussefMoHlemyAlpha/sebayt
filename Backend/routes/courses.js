@@ -9,6 +9,7 @@ const {
   deleteCourseForLms,
   setCourseStatus,
   getCoursePublishStatus,
+  getCoursePricingCoverage,
   getCourseFormOptions
 } = require('../services/courseService');
 
@@ -41,6 +42,21 @@ router.post('/', requireAuth, async (req, res, next) => {
     const data = await createCourseForLms(req.adminId, lmsId, payload);
 
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/courses/:id/pricing-coverage?lmsId=... — relevant course/category/platform plans
+router.get('/:id/pricing-coverage', requireAuth, async (req, res, next) => {
+  try {
+    const data = await getCoursePricingCoverage(
+      req.adminId,
+      req.query.lmsId,
+      req.params.id
+    );
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

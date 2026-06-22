@@ -11,7 +11,7 @@ const createError = require('http-errors');
 const mongoose = require('mongoose');
 const { findCourseById } = require('../models/courseModel');
 const { findMediaFileById } = require('../models/mediaFileModel');
-const { findQuizById } = require('../models/quizModel');
+const { findQuizById, findStandaloneQuizzesByLMS } = require('../models/quizModel');
 const { signContentUrl } = require('../utils/signedContentUrl');
 const {
   getOrCreateProgress,
@@ -22,12 +22,14 @@ const {
   createSubmission,
   findSubmissionById,
   findSubmissionsByPlacement,
+  findInProgressSubmission,
   countSubmittedAttempts
 } = require('../models/quizSubmission');
 const {
   canAccessCourse,
   resolveCourseAccessStates,
-  resolveCoursePrerequisites
+  resolveCoursePrerequisites,
+  listAccessibleCourses
 } = require('./courseAccessService');
 const { findCoursesByLMS } = require('../models/courseModel');
 
@@ -228,8 +230,9 @@ const resolveAttemptState = async (lmsId, studentId, quizId, courseId, sectionId
   const scores = submissions.map((s) => computeSubmissionScore(s).scorePercent);
   const bestScore = scores.length ? Math.max(...scores) : null;
   const lastScore = submissions.length ? computeSubmissionScore(submissions[0]).scorePercent : null;
+  const latestSubmissionId = submissions.length ? String(submissions[0]._id) : null;
 
-  return { attemptsUsed, attemptsRemaining, cooldownUntil, bestScore, lastScore };
+  return { attemptsUsed, attemptsRemaining, cooldownUntil, bestScore, lastScore, latestSubmissionId };
 };
 
 // Re-derive a quiz section's completion from its submissions using the quiz's
@@ -556,6 +559,176 @@ module.exports = {
 
 const { findCourseById: _findCourseById } = require('../models/courseModel');
 
+// Server-side grace before a late submit is flagged (clock skew / network).
+const TIME_LIMIT_GRACE_MS = 60 * 1000;
+
+// A submission is "late" once now is past Start-time + time_limit + grace. We
+// still grade late submits (auto-submit semantics) rather than reject, so an
+// attempt never gets stuck; the client also auto-submits at the deadline.
+const isLateSubmission = (quiz, submission) => {
+  const limit = quiz && quiz.time_limit;
+  if (!limit || limit <= 0) return false;
+  const start = submission['Start-time'];
+  if (!start) return false;
+  return Date.now() > new Date(start).getTime() + limit * 60 * 1000 + TIME_LIMIT_GRACE_MS;
+};
+
+// Build the student-facing question payload (WITHOUT correct answers) from the
+// attempt's snapshot ids, preserving snapshot order and dropping any question
+// since removed from the quiz.
+const buildAttemptQuestions = (quiz, snapshotIds) => {
+  const byId = new Map((quiz.questions || []).map((q) => [String(q._id), q]));
+  return (snapshotIds || [])
+    .map((id) => byId.get(String(id)))
+    .filter(Boolean)
+    .map((q) => ({
+      id: String(q._id),
+      questionText: q.questionText,
+      questionImage: q.QuestionImage || '',
+      questionType: q.questionType,
+      points: q.points,
+      options: q.questionType === 'MCQ' ? q.Options || [] : undefined
+    }));
+};
+
+// Shared start core for course + standalone quizzes. Resumes an existing
+// in-progress attempt (Decision 22 — no duplicate rows, timer continues) or
+// creates a new one after enforcing attempt limit + cooldown.
+const beginAttempt = async (lmsId, studentId, quiz, courseId, sectionId) => {
+  const existing = await findInProgressSubmission(lmsId, studentId, quiz._id, courseId, sectionId);
+  if (existing) {
+    return { submission: existing, attemptNumber: existing.attempt_number || 1, resumed: true };
+  }
+
+  const priorAttempts = await findSubmissionsByPlacement(lmsId, studentId, quiz._id, courseId, sectionId);
+  const maxAttempts = quiz.max_attempts ?? null;
+  if (maxAttempts !== null && priorAttempts.length >= maxAttempts) {
+    throw createError(403, 'No attempts remaining for this quiz');
+  }
+  const cooldown = quiz.cooldown_minutes || 0;
+  if (cooldown > 0 && priorAttempts.length > 0 && priorAttempts[0]['End-time']) {
+    const until = new Date(new Date(priorAttempts[0]['End-time']).getTime() + cooldown * 60 * 1000);
+    if (until.getTime() > Date.now()) {
+      throw createError(403, `This quiz is cooling down — you can retry after ${until.toISOString()}`);
+    }
+  }
+
+  const submission = await createSubmission({
+    LMS_ID: lmsId,
+    QuizID: quiz._id,
+    StudentId: studentId,
+    course_id: courseId,
+    section_id: sectionId,
+    attempt_number: priorAttempts.length + 1,
+    Status: 'in-progress',
+    'Start-time': new Date(),
+    questionIdsSnapshot: (quiz.questions || []).map((q) => q._id),
+    question_answers: []
+  });
+  return { submission, attemptNumber: priorAttempts.length + 1, resumed: false };
+};
+
+const serializeAttempt = (quiz, submission, attemptNumber) => ({
+  submissionId: String(submission._id),
+  quizId: String(quiz._id),
+  name: quiz.name,
+  timeLimit: quiz.time_limit || null,
+  // Server clock the client uses to compute remaining time (stable across refresh).
+  startedAt: submission['Start-time'],
+  passPercentage: resolveEffectivePassMark(quiz),
+  attemptNumber,
+  questions: buildAttemptQuestions(quiz, submission.questionIdsSnapshot)
+});
+
+// Auto-grade MCQ, store Essay as pending, compute per-learning-outcome feedback
+// (FR-12), finalize the submission, hand essays to the grading seam. Shared by
+// course + standalone submit. Returns { maxScore, outcomeBreakdown, late }.
+const gradeAndFinalizeSubmission = async (lmsId, quiz, submission, payloadAnswers) => {
+  const late = isLateSubmission(quiz, submission);
+
+  // FR-13: only accept answers to questions that belong to THIS attempt.
+  const allowedIds = new Set((submission.questionIdsSnapshot || []).map(String));
+  const answers = Array.isArray(payloadAnswers) ? payloadAnswers : [];
+  const answerMap = new Map();
+  answers.forEach((a) => {
+    if (a && a.question_id && allowedIds.has(String(a.question_id))) {
+      answerMap.set(String(a.question_id), a.answer);
+    }
+  });
+
+  const outcomes = new Map();
+  const gradedAnswers = [];
+  let totalScore = 0;
+  let maxScore = 0;
+  let hasPending = false;
+
+  (quiz.questions || []).forEach((question) => {
+    const qid = String(question._id);
+    const points = question.points || 0;
+    maxScore += points;
+
+    const outcomeName = question.LearningOutcomeId && question.LearningOutcomeId.name
+      ? question.LearningOutcomeId.name
+      : 'General';
+    const bucket = outcomes.get(outcomeName) || { earned: 0, possible: 0 };
+    bucket.possible += points;
+
+    const studentAnswer = answerMap.get(qid);
+
+    if (question.questionType === 'MCQ') {
+      const isCorrect = studentAnswer !== undefined && Number(studentAnswer) === Number(question.correctAnswer);
+      const score = isCorrect ? points : 0;
+      totalScore += score;
+      bucket.earned += score;
+      gradedAnswers.push({
+        question_id: question._id,
+        answer: studentAnswer,
+        IsCorrect: isCorrect,
+        Score: score,
+        pending: false
+      });
+    } else {
+      hasPending = true;
+      gradedAnswers.push({
+        question_id: question._id,
+        answer: studentAnswer,
+        IsCorrect: null,
+        Score: 0,
+        pending: true
+      });
+    }
+
+    outcomes.set(outcomeName, bucket);
+  });
+
+  const outcomeBreakdown = Array.from(outcomes.entries()).map(([name, v]) => ({
+    learningOutcome: name,
+    earned: v.earned,
+    possible: v.possible,
+    needsReview: v.earned < v.possible
+  }));
+
+  submission.question_answers = gradedAnswers;
+  submission.totalScore = totalScore;
+  submission.maxScore = maxScore;
+  submission.outcomeBreakdown = outcomeBreakdown;
+  submission.Status = 'submitted';
+  submission['End-time'] = new Date();
+  await submission.save();
+
+  // Decision 23 — external grading seam (synchronous); a failure must NOT fail submit.
+  if (hasPending) {
+    try {
+      const { gradeSubmissionEssays } = require('./essayGradingService');
+      await gradeSubmissionEssays(lmsId, submission);
+    } catch (gradingError) {
+      // Leave essays pending; admin can grade/override. Never block submit.
+    }
+  }
+
+  return { maxScore, outcomeBreakdown, late };
+};
+
 // Start a quiz attempt in the context of a course section. Returns the quiz's
 // questions WITHOUT correct answers, and snapshots the question ids (FR-13).
 const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
@@ -591,62 +764,16 @@ const startQuizAttempt = async (lmsId, studentId, courseId, sectionId) => {
     throw createError(404, 'Quiz was not found');
   }
 
-  // Decision 22 — enforce the per-placement attempt limit and cooldown.
-  const priorAttempts = await findSubmissionsByPlacement(
-    lmsId,
-    studentId,
-    quiz._id,
-    courseId,
-    section._id
-  );
+  const { submission, attemptNumber } = await beginAttempt(lmsId, studentId, quiz, courseId, section._id);
   const maxAttempts = quiz.max_attempts ?? null;
-  if (maxAttempts !== null && priorAttempts.length >= maxAttempts) {
-    throw createError(403, 'No attempts remaining for this quiz');
-  }
-  const cooldown = quiz.cooldown_minutes || 0;
-  if (cooldown > 0 && priorAttempts.length > 0 && priorAttempts[0]['End-time']) {
-    const until = new Date(new Date(priorAttempts[0]['End-time']).getTime() + cooldown * 60 * 1000);
-    if (until.getTime() > Date.now()) {
-      throw createError(403, `This quiz is cooling down — you can retry after ${until.toISOString()}`);
-    }
-  }
-
-  const questionIds = (quiz.questions || []).map((q) => q._id);
-
-  const submission = await createSubmission({
-    LMS_ID: lmsId,
-    QuizID: quiz._id,
-    StudentId: studentId,
-    course_id: courseId,
-    section_id: section._id,
-    attempt_number: priorAttempts.length + 1,
-    Status: 'in-progress',
-    'Start-time': new Date(),
-    questionIdsSnapshot: questionIds,
-    question_answers: []
-  });
-
   return {
-    submissionId: String(submission._id),
-    quizId: String(quiz._id),
-    name: quiz.name,
-    timeLimit: quiz.time_limit || null,
-    passPercentage: resolveEffectivePassMark(quiz),
-    attemptNumber: priorAttempts.length + 1,
-    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - priorAttempts.length - 1),
-    questions: (quiz.questions || []).map((q) => ({
-      id: String(q._id),
-      questionText: q.questionText,
-      questionImage: q.QuestionImage || '',
-      questionType: q.questionType,
-      points: q.points,
-      options: q.questionType === 'MCQ' ? q.Options || [] : undefined
-    }))
+    ...serializeAttempt(quiz, submission, attemptNumber),
+    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - (attemptNumber - 1))
   };
 };
 
-// Submit answers: auto-grade MCQ, store Essay as pending, compute per-learning-
-// outcome feedback (FR-12), mark the section complete on pass, trigger cert.
+// Submit answers for a course-section quiz: grade, recompute section/course
+// completion (best/last + pass mark + pending hold), trigger certificate.
 const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload) => {
   assertValidObjectId(courseId, 'Course id');
 
@@ -666,8 +793,6 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
   ) {
     throw createError(404, 'Quiz attempt was not found');
   }
-  // Decision 22 — only the in-progress attempt can be submitted; multiple attempts
-  // are allowed (no hard 409 on the placement, just per-attempt idempotency).
   if (submission.Status === 'submitted') {
     throw createError(409, 'This quiz attempt was already submitted');
   }
@@ -683,98 +808,15 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
     throw createError(404, 'Quiz was not found');
   }
 
-  // FR-13: only accept answers to questions that belong to THIS attempt.
-  const allowedIds = new Set((submission.questionIdsSnapshot || []).map(String));
-  const answers = Array.isArray(payload.answers) ? payload.answers : [];
-  const answerMap = new Map();
-  answers.forEach((a) => {
-    if (a && a.question_id && allowedIds.has(String(a.question_id))) {
-      answerMap.set(String(a.question_id), a.answer);
-    }
-  });
-
-  const outcomes = new Map(); // name -> { earned, possible }
-  const gradedAnswers = [];
-  let totalScore = 0;
-  let maxScore = 0;
-  let hasPending = false;
-
-  (quiz.questions || []).forEach((question) => {
-    const qid = String(question._id);
-    const points = question.points || 0;
-    maxScore += points;
-
-    const outcomeName = question.LearningOutcomeId && question.LearningOutcomeId.name
-      ? question.LearningOutcomeId.name
-      : 'General';
-    const bucket = outcomes.get(outcomeName) || { earned: 0, possible: 0 };
-    bucket.possible += points;
-
-    const studentAnswer = answerMap.get(qid);
-
-    if (question.questionType === 'MCQ') {
-      // correctAnswer is the index into Options.
-      const isCorrect = studentAnswer !== undefined &&
-        Number(studentAnswer) === Number(question.correctAnswer);
-      const score = isCorrect ? points : 0;
-      totalScore += score;
-      bucket.earned += score;
-      gradedAnswers.push({
-        question_id: question._id,
-        answer: studentAnswer,
-        IsCorrect: isCorrect,
-        Score: score,
-        pending: false
-      });
-    } else {
-      // Essay — left as a placeholder for later (AI/manual) grading.
-      hasPending = true;
-      gradedAnswers.push({
-        question_id: question._id,
-        answer: studentAnswer,
-        IsCorrect: null,
-        Score: 0,
-        pending: true
-      });
-    }
-
-    outcomes.set(outcomeName, bucket);
-  });
-
-  const outcomeBreakdown = Array.from(outcomes.entries()).map(([name, v]) => ({
-    learningOutcome: name,
-    earned: v.earned,
-    possible: v.possible,
-    needsReview: v.earned < v.possible
-  }));
-
-  submission.question_answers = gradedAnswers;
-  submission.totalScore = totalScore;
-  submission.maxScore = maxScore;
-  submission.outcomeBreakdown = outcomeBreakdown;
-  submission.Status = 'submitted';
-  submission['End-time'] = new Date();
-  await submission.save();
-
-  // Decision 23 — hand essays to the external grading seam (synchronous). A failure
-  // here must NOT fail the student's submit; essays simply stay "grading…".
-  if (hasPending) {
-    try {
-      const { gradeSubmissionEssays } = require('./essayGradingService');
-      await gradeSubmissionEssays(lmsId, submission);
-    } catch (gradingError) {
-      // Leave essays pending; admin can grade/override. Never block submit.
-    }
-  }
-
-  // Decision 22/24 — derive section/course completion from ALL attempts via the
-  // shared counting-score logic (best/last + effective pass mark + pending hold).
-  const sectionState = await recomputeSectionFromSubmissions(
+  const { maxScore, outcomeBreakdown, late } = await gradeAndFinalizeSubmission(
     lmsId,
-    studentId,
-    courseId,
-    section._id
+    quiz,
+    submission,
+    payload.answers
   );
+
+  // Decision 22/24 — derive section/course completion from ALL attempts.
+  const sectionState = await recomputeSectionFromSubmissions(lmsId, studentId, courseId, section._id);
 
   const finalScore = computeSubmissionScore(submission);
   const attemptsUsed = await countSubmittedAttempts(lmsId, studentId, quiz._id, courseId, section._id);
@@ -789,6 +831,7 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
     passed: sectionState ? sectionState.passed : false,
     gradingPending: finalScore.hasPending,
     pendingManualGrading: finalScore.hasPending,
+    lateSubmission: late,
     outcomeBreakdown,
     sectionStatus: sectionState ? sectionState.sectionStatus : 'in_progress',
     scoringMode: quiz.scoring_mode || 'best',
@@ -796,6 +839,202 @@ const submitQuizAttempt = async (lmsId, studentId, courseId, sectionId, payload)
     attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - attemptsUsed),
     courseCompleted: progress ? progress.completed : false
   };
+};
+
+// ── Standalone quizzes (not attached to a course) ──
+// Available only when the admin enabled standalone_enabled; any signed-in student
+// of the LMS can take them. Placement is (quizId, course_id:null, section_id:null).
+
+const loadStandaloneQuiz = async (lmsId, quizId) => {
+  assertValidObjectId(quizId, 'Quiz id');
+  const quiz = await findQuizById(lmsId, quizId);
+  if (!quiz) {
+    throw createError(404, 'Quiz was not found');
+  }
+  if (!quiz.standalone_enabled) {
+    throw createError(403, 'This quiz is not available on its own');
+  }
+  return quiz;
+};
+
+const startStandaloneQuizAttempt = async (lmsId, studentId, quizId) => {
+  const quiz = await loadStandaloneQuiz(lmsId, quizId);
+  const { submission, attemptNumber } = await beginAttempt(lmsId, studentId, quiz, null, null);
+  const maxAttempts = quiz.max_attempts ?? null;
+  return {
+    ...serializeAttempt(quiz, submission, attemptNumber),
+    standalone: true,
+    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - (attemptNumber - 1))
+  };
+};
+
+const submitStandaloneQuizAttempt = async (lmsId, studentId, quizId, payload) => {
+  const quiz = await loadStandaloneQuiz(lmsId, quizId);
+
+  const submissionId = payload && payload.submissionId;
+  assertValidObjectId(submissionId, 'Submission id');
+  const submission = await findSubmissionById(submissionId);
+  if (
+    !submission ||
+    String(submission.StudentId) !== String(studentId) ||
+    String(submission.QuizID) !== String(quiz._id) ||
+    submission.course_id
+  ) {
+    throw createError(404, 'Quiz attempt was not found');
+  }
+  if (submission.Status === 'submitted') {
+    throw createError(409, 'This quiz attempt was already submitted');
+  }
+
+  const { maxScore, outcomeBreakdown, late } = await gradeAndFinalizeSubmission(
+    lmsId,
+    quiz,
+    submission,
+    payload.answers
+  );
+
+  const finalScore = computeSubmissionScore(submission);
+  const passMark = resolveEffectivePassMark(quiz);
+  const attemptsUsed = await countSubmittedAttempts(lmsId, studentId, quiz._id, null, null);
+  const maxAttempts = quiz.max_attempts ?? null;
+
+  return {
+    submissionId: String(submission._id),
+    totalScore: finalScore.earned,
+    maxScore,
+    scorePercent: finalScore.scorePercent,
+    passed: !finalScore.hasPending && finalScore.scorePercent >= passMark,
+    gradingPending: finalScore.hasPending,
+    pendingManualGrading: finalScore.hasPending,
+    lateSubmission: late,
+    outcomeBreakdown,
+    scoringMode: quiz.scoring_mode || 'best',
+    attemptsUsed,
+    attemptsRemaining: maxAttempts === null ? null : Math.max(0, maxAttempts - attemptsUsed)
+  };
+};
+
+// Resolve the student-facing status + scores for one quiz placement, used by the
+// "My quizzes" cards. Mirrors recomputeSectionFromSubmissions' counting logic.
+const resolveQuizCardState = async (lmsId, studentId, quiz, courseId, sectionId) => {
+  const submissions = await findSubmissionsByPlacement(lmsId, studentId, quiz._id, courseId, sectionId);
+  const inProgress = await findInProgressSubmission(lmsId, studentId, quiz._id, courseId, sectionId);
+
+  const scored = submissions.map((s) => ({ submission: s, ...computeSubmissionScore(s) }));
+  const scores = scored.map((s) => s.scorePercent);
+  const bestScore = scores.length ? Math.max(...scores) : null;
+  const lastScore = scored.length ? scored[0].scorePercent : null;
+
+  const maxAttempts = quiz.max_attempts ?? null;
+  const attemptsUsed = submissions.length;
+  const attemptsRemaining = maxAttempts === null ? null : Math.max(0, maxAttempts - attemptsUsed);
+
+  let cooldownUntil = null;
+  const cooldown = quiz.cooldown_minutes || 0;
+  if (cooldown > 0 && submissions.length > 0 && submissions[0]['End-time']) {
+    const until = new Date(new Date(submissions[0]['End-time']).getTime() + cooldown * 60 * 1000);
+    if (until.getTime() > Date.now()) cooldownUntil = until;
+  }
+
+  let status = 'not_started';
+  if (inProgress) {
+    status = 'in_progress';
+  } else if (scored.length) {
+    let counting;
+    if ((quiz.scoring_mode || 'best') === 'last') {
+      counting = scored[0];
+    } else {
+      const graded = scored.filter((s) => !s.hasPending);
+      counting = graded.length
+        ? graded.reduce((top, s) => (s.scorePercent > top.scorePercent ? s : top))
+        : scored[0];
+    }
+    if (counting.hasPending) {
+      status = 'awaiting_grading';
+    } else {
+      status = counting.scorePercent >= resolveEffectivePassMark(quiz) ? 'passed' : 'failed';
+    }
+  }
+
+  return {
+    status,
+    bestScore,
+    lastScore,
+    attemptsUsed,
+    attemptsRemaining,
+    cooldownUntil,
+    latestSubmissionId: submissions.length ? String(submissions[0]._id) : null
+  };
+};
+
+const quizCardBase = (quiz) => ({
+  quizId: String(quiz._id),
+  name: quiz.name,
+  questionCount: (quiz.questions || []).length,
+  timeLimit: quiz.time_limit || null,
+  passPercentage: resolveEffectivePassMark(quiz)
+});
+
+// List every quiz the student can take: course-linked placements from their
+// accessible courses + standalone-enabled quizzes (deduped, course preferred).
+const listMyQuizzes = async (lmsId, studentId) => {
+  const courses = await listAccessibleCourses(lmsId, studentId);
+  const cards = [];
+  const seenQuizIds = new Set();
+
+  for (const course of courses) {
+    const quizSections = (course.Sections || []).filter(
+      (s) => s.Section_Type === 'Quiz' && s.Resource_ID
+    );
+    if (quizSections.length === 0) continue;
+
+    const prereqLock = await resolveCoursePrerequisites(lmsId, studentId, course);
+    const progress = await getOrCreateProgress(lmsId, studentId, course._id);
+    const progressMap = indexSections(progress);
+
+    for (const section of quizSections) {
+      const quiz = await findQuizById(lmsId, section.Resource_ID);
+      if (!quiz) continue;
+      seenQuizIds.add(String(quiz._id));
+
+      const sectionLocked = isSectionLocked(section, progressMap);
+      const locked = prereqLock.locked || sectionLocked;
+      const state = await resolveQuizCardState(lmsId, studentId, quiz, course._id, section._id);
+
+      cards.push({
+        ...quizCardBase(quiz),
+        kind: 'course',
+        courseId: String(course._id),
+        courseTitle: course.Title,
+        sectionId: String(section._id),
+        locked,
+        lockReason: prereqLock.locked
+          ? 'Complete this course’s prerequisites first'
+          : sectionLocked
+            ? 'Complete earlier sections first'
+            : null,
+        ...state
+      });
+    }
+  }
+
+  const standalone = await findStandaloneQuizzesByLMS(lmsId);
+  for (const quiz of standalone) {
+    if (seenQuizIds.has(String(quiz._id))) continue;
+    const state = await resolveQuizCardState(lmsId, studentId, quiz, null, null);
+    cards.push({
+      ...quizCardBase(quiz),
+      kind: 'standalone',
+      courseId: null,
+      courseTitle: null,
+      sectionId: null,
+      locked: false,
+      lockReason: null,
+      ...state
+    });
+  }
+
+  return cards;
 };
 
 const getQuizResult = async (lmsId, studentId, submissionId) => {
@@ -833,4 +1072,7 @@ const getQuizResult = async (lmsId, studentId, submissionId) => {
 
 module.exports.startQuizAttempt = startQuizAttempt;
 module.exports.submitQuizAttempt = submitQuizAttempt;
+module.exports.startStandaloneQuizAttempt = startStandaloneQuizAttempt;
+module.exports.submitStandaloneQuizAttempt = submitStandaloneQuizAttempt;
+module.exports.listMyQuizzes = listMyQuizzes;
 module.exports.getQuizResult = getQuizResult;

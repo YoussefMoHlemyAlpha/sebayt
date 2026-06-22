@@ -201,6 +201,24 @@ export const getQuizResult = (tenant, token, submissionId) =>
     headers: authHeaders(token)
   });
 
+// All quizzes the student can take (course-linked + standalone), with status.
+export const getMyQuizzes = (tenant, token) =>
+  request(tenantPath(tenant, '/me/quizzes'), { headers: authHeaders(token) });
+
+// Standalone (course-less) quiz attempt.
+export const startStandaloneQuiz = (tenant, token, quizId) =>
+  request(tenantPath(tenant, `/quizzes/${encodeURIComponent(quizId)}/start`), {
+    method: 'POST',
+    headers: authHeaders(token)
+  });
+
+export const submitStandaloneQuiz = (tenant, token, quizId, payload) =>
+  request(tenantPath(tenant, `/quizzes/${encodeURIComponent(quizId)}/submit`), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
 export const getMyCertificates = (tenant, token) =>
   request(tenantPath(tenant, '/me/certificates'), { headers: authHeaders(token) });
 
@@ -223,6 +241,11 @@ export const getCatalog = (tenant, token) =>
 
 export const getCourseDetail = (tenant, courseId, token) =>
   request(tenantPath(tenant, `/courses/${encodeURIComponent(courseId)}`), {
+    headers: maybeAuthHeaders(token)
+  });
+
+export const getInstructorDetail = (tenant, instructorId, token) =>
+  request(tenantPath(tenant, `/instructors/${encodeURIComponent(instructorId)}`), {
     headers: maybeAuthHeaders(token)
   });
 

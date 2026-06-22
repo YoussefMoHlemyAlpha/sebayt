@@ -17,6 +17,9 @@ const quizSchema = new Schema(
     max_attempts: { type: Number, default: 1 },
     scoring_mode: { type: String, enum: ['best', 'last'], default: 'best' },
     cooldown_minutes: { type: Number, default: 0 },
+    // When true, any signed-in student of the LMS can take this quiz directly
+    // from their Quizzes page, outside any course (free/practice-style).
+    standalone_enabled: { type: Boolean, default: false },
     questions: [{ type: ObjectId, ref: 'Question' }]
   },
   { timestamps: true }
@@ -30,6 +33,13 @@ const createQuiz = async (data) => {
 
 const findQuizzesByLMS = async (lmsId) => {
   return Quiz.find({ LMS_ID: lmsId }).sort({ created_at: -1 });
+};
+
+const findStandaloneQuizzesByLMS = async (lmsId) => {
+  return Quiz.find({ LMS_ID: lmsId, standalone_enabled: true }).sort({ created_at: -1 }).populate({
+    path: 'questions',
+    populate: { path: 'LearningOutcomeId', select: 'name' }
+  });
 };
 
 const findQuizById = async (lmsId, quizId) => {
@@ -57,6 +67,7 @@ module.exports = {
   Quiz,
   createQuiz,
   findQuizzesByLMS,
+  findStandaloneQuizzesByLMS,
   findQuizById,
   updateQuiz,
   deleteQuiz

@@ -51,8 +51,13 @@ const StatusPage = ({ eyebrow, title, children }) => (
   </main>
 );
 
-export default async function SignupPage() {
+export default async function SignupPage({ searchParams }) {
   const result = await loadSignup();
+  const params = await searchParams;
+  const requestedNext = String(params?.next || '/');
+  const redirectTo = requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+    ? requestedNext
+    : '/';
 
   if (result.state === 'root') {
     return (
@@ -104,7 +109,7 @@ export default async function SignupPage() {
               <p>Join {lms.name} and start learning.</p>
             </div>
 
-            <SignupForm tenant={tenant} fields={fields} />
+            <SignupForm tenant={tenant} fields={fields} redirectTo={redirectTo} />
 
             <p className="site-auth-alt">
               Already have an account? <Link href="/login">Sign in</Link>

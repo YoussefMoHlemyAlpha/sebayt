@@ -5,6 +5,7 @@ import Link from 'next/link';
 import SiteShell from '@/components/SiteShell';
 import { getOrders } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import AccountNav from '@/components/AccountNav';
 
 function Orders({ tenant, token }) {
   const [data, setData] = useState(null);
@@ -25,6 +26,7 @@ function Orders({ tenant, token }) {
 
   return (
     <main className="site-section">
+      <AccountNav />
       <div className="site-section-heading">
         <div>
           <p className="site-eyebrow">Account</p>
@@ -44,7 +46,9 @@ function Orders({ tenant, token }) {
               <header className="site-order-head">
                 <div>
                   <strong>{new Date(order.date).toLocaleDateString()}</strong>
-                  <span className="site-order-ref">{order.gatewayTransactionId}</span>
+                  <span className="site-order-ref">
+                    Order reference: {order.gatewayTransactionId}
+                  </span>
                 </div>
                 <div className="site-order-status">
                   {order.refunded ? <span className="site-badge refunded">Refunded</span> : <span className="site-badge">Completed</span>}

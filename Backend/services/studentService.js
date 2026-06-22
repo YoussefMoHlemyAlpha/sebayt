@@ -13,9 +13,9 @@ const { findLmsConfigurationByDomain, resolveDomainMatch } = require('../models/
 const { findCategoriesByLMS } = require('../models/category');
 const { findCoursesByLMS, findPublishedCoursesByLMS } = require('../models/courseModel');
 const { findInstructorsByLMS } = require('../models/instructor');
-const { findBundlesByLMS } = require('../models/bundle');
+const { findPublishedBundlesByLMS } = require('../models/bundle');
 const { findActiveMonetizationPlansByLms } = require('../models/monetizationPlan');
-const { getDefaultWebsiteConfiguration } = require('../config/websiteDefaults');
+const { getDefaultWebsiteConfiguration, orderSections } = require('../config/websiteDefaults');
 const { isCommerceEnabled } = require('../utils/commerce');
 const {
   createStudent,
@@ -126,18 +126,22 @@ const getPublicLmsProfile = async (domain) => {
     findCategoriesByLMS(lms.LMS_ID),
     findPublishedCoursesByLMS(lms.LMS_ID),
     findInstructorsByLMS(lms.LMS_ID),
-    findBundlesByLMS(lms.LMS_ID),
+    findPublishedBundlesByLMS(lms.LMS_ID),
     commerceEnabled ? findActiveMonetizationPlansByLms(lms.LMS_ID) : Promise.resolve([])
   ]);
 
   // Cheapest active plan price per asset (storefront cards show "from $X").
   const cheapestByAsset = new Map();
   const platformPlans = [];
+  let hasCategoryPlans = false;
+  let hasBundlePlans = false;
   for (const plan of plans) {
     if (plan.asset_type === 'Platform') {
       platformPlans.push(plan);
       continue;
     }
+    if (plan.asset_type === 'Category') hasCategoryPlans = true;
+    if (plan.asset_type === 'Bundle') hasBundlePlans = true;
     const key = `${plan.asset_type}:${String(plan.asset_id)}`;
     const current = cheapestByAsset.get(key);
     if (current === undefined || plan.price < current) {
@@ -167,10 +171,9 @@ const getPublicLmsProfile = async (domain) => {
       ...defaultWebsite.content,
       ...(storedWebsite.content || {})
     },
-    sections:
-      Array.isArray(storedWebsite.sections) && storedWebsite.sections.length > 0
-        ? storedWebsite.sections
-        : defaultWebsite.sections
+    // Union with the canonical section list so sections added since this tenant
+    // last saved (e.g. the commerce sliders) appear without losing saved order.
+    sections: orderSections(storedWebsite.sections)
   };
 
   return {
@@ -207,7 +210,14 @@ const getPublicLmsProfile = async (domain) => {
         thumbnail: course.Thumbnail || '',
         category: course.Category_ID ? course.Category_ID.Category_Name || '' : '',
         instructor: course.Instructor_ID ? course.Instructor_ID.Name || '' : '',
+        instructorId: course.Instructor_ID ? String(course.Instructor_ID._id) : null,
+        instructorPhoto: course.Instructor_ID ? course.Instructor_ID.Photo || '' : '',
         lessons: (course.Sections || []).length,
+        sectionTypes: (course.Sections || []).reduce((counts, section) => {
+          counts[section.Section_Type] = (counts[section.Section_Type] || 0) + 1;
+          return counts;
+        }, {}),
+        hasCertificate: Boolean(course.Certificate_Template_ID),
         fromPrice: cheapestFor('Course', course._id)
       })),
       bundles: bundles.slice(0, 8).map((bundle) => ({
@@ -222,7 +232,26 @@ const getPublicLmsProfile = async (domain) => {
         photo: instructor.Photo || '',
         description: instructor.Description || ''
       })),
-      platformFromPrice: platformFrom
+      platformFromPrice: platformFrom,
+      // Compact platform plan list for the landing "Platform plans" slider.
+      platformPlans: commerceEnabled
+        ? platformPlans.slice(0, 8).map((plan) => ({
+            id: plan._id,
+            name: plan.name || 'Platform access',
+            price: plan.price,
+            isFree: plan.price <= 0
+          }))
+        : [],
+      // Availability flags (computed across ALL active plans, not the sliced
+      // card lists) — drive the navbar "Plans" link + section visibility.
+      hasCategoryPlans: commerceEnabled && hasCategoryPlans,
+      hasBundlePlans: commerceEnabled && hasBundlePlans,
+      // Full counts so the storefront knows when to show a "View all" button.
+      coursesTotal: courses.length,
+      categoriesTotal: categories.length,
+      bundlesTotal: bundles.length,
+      instructorsTotal: instructors.length,
+      platformPlansTotal: commerceEnabled ? platformPlans.length : 0
     }
   };
 };
